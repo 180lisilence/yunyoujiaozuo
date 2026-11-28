@@ -7,7 +7,6 @@ const MOVE_SPEED = 12
 const RUN_MULTIPLIER = 1.8
 const CAM_DISTANCE = 12
 const PLAYER_RADIUS = 0.5
-const CROSSHAIR_DISTANCE = 6
 const JUMP_SPEED = 9
 const GRAVITY = 22
 /** 脚底相对地表的补偿；地面网格加密后直接贴地，不再额外抬升，避免悬空 */
@@ -59,6 +58,10 @@ export class Player {
   private onGround = true
   // 第一人称
   firstPerson = false
+  /** 相机视角锁定：锁定后鼠标/触摸不再环视，相机追尾角色后背 */
+  cameraLocked = false
+  /** 俯瞰模式下隐藏地面方向箭头 */
+  private overviewHidden = false
   // 触屏摇杆：x 右移、y 前移
   private joy = new THREE.Vector2(0, 0)
   private joyId: number | null = null
@@ -196,15 +199,21 @@ export class Player {
     ]
   }
 
-  /** 前方落地点十字标记：与人物保持一段距离，随朝向指示前方方向 */
+  /** 地面前进方向箭头：与人物保持一段距离，随朝向指示前方方向 */
   private buildCrosshair() {
     const g = new THREE.Group()
-    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff })
-    const armX = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.03, 0.14), mat)
-    const armZ = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.03, 1.2), mat)
-    const dot = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.03, 0.22), mat)
-    g.add(armX, armZ, dot)
-    g.position.set(0, 0.05, CROSSHAIR_DISTANCE)
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffd166 })
+    // 箭杆
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.9), mat)
+    shaft.position.z = -0.05
+    // 箭头：四棱锥绕 X 转 90°，锥尖朝 +Z 前进方向，压扁贴地
+    const head = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.5, 4), mat)
+    head.rotation.x = Math.PI / 2
+    head.scale.z = 0.3
+    head.position.z = 0.55
+    g.add(shaft, head)
+    // 贴在角色脚边前方的地面上，指示前进朝向
+    g.position.set(0, 0.05, 0.9)
     this.crosshair = g
     this.group.add(g)
   }
@@ -225,7 +234,7 @@ export class Player {
     this.dragging = false
   }
   private onMouseMove = (e: MouseEvent) => {
-    if (!this.dragging) return
+    if (!this.dragging || this.cameraLocked) return
     const dx = e.clientX - this.lastX
     const dy = e.clientY - this.lastY
     this.lastX = e.clientX
@@ -266,6 +275,7 @@ export class Player {
         this.joy.set(cx / R, -cy / R)
         this.moveJoyPad(this.joyCenter.x + cx, this.joyCenter.y + cy)
       } else if (t.identifier === this.lookId) {
+        if (this.cameraLocked) continue
         const dx = t.clientX - this.lastX
         const dy = t.clientY - this.lastY
         this.lastX = t.clientX
@@ -336,11 +346,16 @@ export class Player {
       pushCount: this.pushCount,
       onGround: this.onGround,
       firstPerson: this.firstPerson,
+      cameraLocked: this.cameraLocked,
     }
   }
 
   update(dt: number, camera: THREE.PerspectiveCamera, bound: number, obstacles: Obstacle[] = [], occluders: THREE.Object3D[] = []) {
     this.pushCount = 0
+    // 视角锁定：相机 yaw 追尾角色朝向，不响应自由环视
+    if (this.cameraLocked) {
+      this.yaw = this.lerpAngle(this.yaw, this.group.rotation.y, 0.2)
+    }
     const forward = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw))
     const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw))
 
@@ -422,11 +437,11 @@ export class Player {
       camera.lookAt(ahead)
     }
 
-    // 第一人称下隐藏自身部件与落点准心
+    // 第一人称 / 俯瞰下隐藏地面方向箭头；自身部件仅第一人称隐藏
     const visible = !this.firstPerson
     for (const p of this.parts) p.visible = visible
     if (this.glbRoot) this.glbRoot.visible = visible
-    this.crosshair.visible = visible
+    this.crosshair.visible = visible && !this.overviewHidden
   }
 
   /** 程序化走路动画：摆臂摆腿 + 躯干轻微起伏；静止时回正。GLB 静态模型无骨骼，不驱动四肢 */
@@ -460,6 +475,18 @@ export class Player {
   toggleFirstPerson(): boolean {
     this.firstPerson = !this.firstPerson
     return this.firstPerson
+  }
+
+  /** 切换相机视角锁定，返回当前是否锁定 */
+  toggleCameraLock(): boolean {
+    this.cameraLocked = !this.cameraLocked
+    return this.cameraLocked
+  }
+
+  /** 俯瞰模式下隐藏地面方向箭头；回到漫游时恢复（受第一人称隐藏规则约束） */
+  setOverviewHidden(hidden: boolean) {
+    this.overviewHidden = hidden
+    this.crosshair.visible = !hidden && !this.firstPerson
   }
 
   /** 障碍推回：方块建筑按 AABB 推出，其余按圆形推出，避免穿模 */

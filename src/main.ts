@@ -100,7 +100,7 @@ function updateDebugPanel() {
     `pos: ${d.x.toFixed(2)}, ${d.y.toFixed(2)}, ${d.z.toFixed(2)}\n` +
     `move: ${d.moveX.toFixed(2)}, ${d.moveZ.toFixed(2)}\n` +
     `yaw: ${d.yaw.toFixed(2)}  pitch: ${d.pitch.toFixed(2)}\n` +
-    `push: ${d.pushCount}  ground: ${d.onGround}  fp: ${d.firstPerson}`
+    `push: ${d.pushCount}  ground: ${d.onGround}  fp: ${d.firstPerson}  lock: ${d.cameraLocked}`
 }
 
 /* ---------- 进入游戏 ---------- */
@@ -276,6 +276,10 @@ function setMode(next: 'roam' | 'overview') {
   mode = next
   overview!.enabled = next === 'overview'
   $('btn-view').textContent = mode === 'roam' ? '切换俯瞰' : '切换漫游'
+  // 俯瞰模式隐藏地面方向箭头与屏幕中心准心
+  player?.setOverviewHidden(next === 'overview')
+  const domCross = document.getElementById('crosshair')
+  if (domCross) domCross.style.display = next === 'overview' ? 'none' : 'block'
 }
 
 /** 定位到指定点位：同步相机机位与 OrbitControls 目标，避免被控件回弹 */
@@ -317,12 +321,17 @@ let timeIdx = 1
 let weather: 'clear' | 'fog' = 'clear'
 
 const btnCamera = $<HTMLButtonElement>('btn-camera')
+const btnLock = $<HTMLButtonElement>('btn-lock')
 const btnTime = $<HTMLButtonElement>('btn-time')
 const btnWeather = $<HTMLButtonElement>('btn-weather')
 
 function toggleCamera() {
   const fp = player?.toggleFirstPerson() ?? false
   btnCamera.textContent = fp ? '第三人称' : '第一人称'
+}
+function toggleLock() {
+  const locked = player?.toggleCameraLock() ?? false
+  btnLock.textContent = locked ? '解锁视角' : '锁定视角'
 }
 function cycleTime() {
   timeIdx = (timeIdx + 1) % TIME_PRESETS.length
@@ -336,6 +345,7 @@ function toggleWeather() {
 }
 
 btnCamera.addEventListener('click', toggleCamera)
+btnLock.addEventListener('click', toggleLock)
 btnWeather.addEventListener('click', toggleWeather)
 btnTime.addEventListener('click', cycleTime)
 
@@ -343,6 +353,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyV') toggleCamera()
   else if (e.code === 'KeyT') cycleTime()
   else if (e.code === 'KeyN') toggleWeather()
+  else if (e.code === 'KeyL') toggleLock()
 })
 
 /* ---------- 返回选角 ---------- */
