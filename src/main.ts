@@ -45,6 +45,20 @@ function saveChecked(set: Set<string>) {
 }
 let checked = loadChecked()
 
+/* ---------- 竖屏横屏引导：仅触屏竖屏时显示遮罩 ---------- */
+const isTouchDevice =
+  window.matchMedia('(pointer: coarse)').matches ||
+  (navigator.maxTouchPoints > 0 && 'ontouchstart' in window)
+function updateRotateHint() {
+  const hint = $('rotate-hint')
+  if (!hint) return
+  const portrait = window.innerHeight > window.innerWidth
+  hint.classList.toggle('show', isTouchDevice && portrait)
+}
+window.addEventListener('resize', updateRotateHint)
+window.addEventListener('orientationchange', updateRotateHint)
+updateRotateHint()
+
 /* ---------- 启动页 ---------- */
 function boot() {
   const bar = $('loading-bar')
@@ -367,6 +381,24 @@ btnMute.addEventListener('click', toggleMute)
 btnWeather.addEventListener('click', toggleWeather)
 btnTime.addEventListener('click', cycleTime)
 
+/* ---------- 设置二级菜单：展开/收起，点击外部关闭 ---------- */
+const btnSettings = $<HTMLButtonElement>('btn-settings')
+const settingsMenu = $('settings-menu')
+btnSettings.addEventListener('click', (e) => {
+  e.stopPropagation()
+  settingsMenu.classList.toggle('hidden')
+})
+document.addEventListener('click', (e) => {
+  const target = e.target as Node
+  if (
+    !settingsMenu.classList.contains('hidden') &&
+    !settingsMenu.contains(target) &&
+    target !== btnSettings
+  ) {
+    settingsMenu.classList.add('hidden')
+  }
+})
+
 window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyV' || e.code === 'F5') { e.preventDefault(); toggleCamera() }
   else if (e.code === 'KeyT') cycleTime()
@@ -395,9 +427,11 @@ $('btn-back').addEventListener('click', () => {
 })
 
 /* ---------- 主循环 ---------- */
+const frameClock = new THREE.Clock()
 function loop() {
   raf = requestAnimationFrame(loop)
-  const dt = 0.016
+  // 真实帧间隔并钳制上限，避免高刷屏按帧数放大移动速度
+  const dt = Math.min(frameClock.getDelta(), 0.05)
   if (!world) return
 
   if (subSpot) {

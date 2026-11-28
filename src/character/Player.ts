@@ -3,8 +3,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import type { CharacterConfig } from '../config/characters'
 import { debugLog } from '../util/debug'
 
-const MOVE_SPEED = 12
-const RUN_MULTIPLIER = 1.8
+const MOVE_SPEED = 4.5
+const RUN_MULTIPLIER = 1.6
 const CAM_DISTANCE = 12
 const MIN_DISTANCE = 3
 const MAX_DISTANCE = 20
@@ -84,6 +84,8 @@ export class Player {
   private lookId: number | null = null
   private joyCenter = { x: 0, y: 0 }
   private joyKnob?: HTMLElement
+  /** 是否触屏设备：触屏时常驻显示固定底盘摇杆 */
+  private isTouch = false
   /** 调试：本帧碰撞推回次数、上一帧移动向量 */
   private pushCount = 0
   private lastMove = new THREE.Vector3()
@@ -297,8 +299,6 @@ export class Player {
       if (t.clientX < split) {
         if (this.joyId === null) {
           this.joyId = t.identifier
-          this.joyCenter = { x: t.clientX, y: t.clientY }
-          this.moveJoyPad(t.clientX, t.clientY)
         }
       } else if (this.lookId === null) {
         this.lookId = t.identifier
@@ -317,10 +317,8 @@ export class Player {
         const R = 40
         const len = Math.hypot(dx, dy)
         const k = len > R ? R / len : 1
-        const cx = dx * k
-        const cy = dy * k
-        this.joy.set(cx / R, -cy / R)
-        this.moveJoyPad(this.joyCenter.x + cx, this.joyCenter.y + cy)
+        this.joy.set((dx * k) / R, -(dy * k) / R)
+        this.updateKnob()
       } else if (t.identifier === this.lookId) {
         if (this.cameraLocked) continue
         const dx = t.clientX - this.lastX
@@ -338,7 +336,7 @@ export class Player {
       if (t.identifier === this.joyId) {
         this.joyId = null
         this.joy.set(0, 0)
-        this.resetJoyPad()
+        this.updateKnob()
       } else if (t.identifier === this.lookId) {
         this.lookId = null
       }
@@ -355,25 +353,35 @@ export class Player {
     )
   }
 
-  private moveJoyPad(x: number, y: number) {
+  /** 触屏检测：以粗指针为准，避免精确鼠标设备上报的触点数误判；触屏时常驻左下角固定底盘摇杆 */
+  private setupJoystick() {
+    this.isTouch =
+      window.matchMedia('(pointer: coarse)').matches ||
+      (navigator.maxTouchPoints > 0 && 'ontouchstart' in window)
     const pad = document.getElementById('joystick')
-    if (pad) {
-      pad.style.display = 'block'
-      pad.style.left = `${this.joyCenter.x}px`
-      pad.style.top = `${this.joyCenter.y}px`
-    }
-    if (this.joyKnob) {
-      this.joyKnob.style.transform = `translate(${x - this.joyCenter.x}px, ${y - this.joyCenter.y}px)`
-    }
+    if (!this.isTouch || !pad) return
+    pad.style.display = 'block'
+    const rect = pad.getBoundingClientRect()
+    this.joyCenter = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
   }
 
-  private resetJoyPad() {
+  /** 按摇杆向量更新旋钮位置（底盘固定不随触点移动） */
+  private updateKnob() {
+    if (!this.joyKnob) return
+    const R = 40
+    this.joyKnob.style.transform = `translate(${this.joy.x * R}px, ${-this.joy.y * R}px)`
+  }
+
+  /** 窗口旋转/尺寸变化后重算固定底盘中心 */
+  private recalcJoyCenter = () => {
     const pad = document.getElementById('joystick')
-    if (pad) pad.style.display = 'none'
-    if (this.joyKnob) this.joyKnob.style.transform = 'translate(0px, 0px)'
+    if (!this.isTouch || !pad) return
+    const rect = pad.getBoundingClientRect()
+    this.joyCenter = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
   }
 
   private bindInput() {
+    this.setupJoystick()
     window.addEventListener('keydown', this.onKeyDown)
     window.addEventListener('keyup', this.onKeyUp)
     window.addEventListener('mousedown', this.onMouseDown)
@@ -384,6 +392,7 @@ export class Player {
     window.addEventListener('touchend', this.onTouchEnd)
     window.addEventListener('touchcancel', this.onTouchEnd)
     window.addEventListener('wheel', this.onWheel, { passive: true })
+    window.addEventListener('resize', this.recalcJoyCenter)
   }
 
   get position(): THREE.Vector3 {
@@ -464,6 +473,11 @@ export class Player {
     }
     this.group.position.y = baseY + FOOT_LIFT + this.yOffset
 
+    // 地面箭头对齐前方点地形高度，坡面处不陷入地下
+    const ax = this.group.position.x + forward.x * 0.9
+    const az = this.group.position.z + forward.z * 0.9
+    this.crosshair.position.y = this.heightFn(ax, az) + 0.06 - this.group.position.y
+
     const animState: 'idle' | 'walk' | 'run' | 'jump' = !this.onGround
       ? 'jump'
       : moving
@@ -482,6 +496,8 @@ export class Player {
       // 第一人称：相机在眼部，视线沿 yaw/pitch 方向
       const eye = this.group.position.clone()
       eye.y += EYE_HEIGHT
+      // 地形下限保护：避免下坡/俯仰时机位陷入地面
+      eye.y = Math.max(eye.y, this.heightFn(eye.x, eye.z) + 0.5)
       camera.position.copy(eye)
       camera.lookAt(eye.clone().add(lookDir))
       // 挂第一人称手臂到相机，走路轻微摆动
@@ -511,6 +527,9 @@ export class Player {
       if (hits.length > 0) {
         camPos = eye.clone().addScaledVector(rayDir, Math.max(1.2, hits[0].distance - 0.6))
       }
+      // 地形下限保护：相机机位不得低于地表，避免下坡/俯仰穿地
+      const camGround = this.heightFn(camPos.x, camPos.z)
+      camPos.y = Math.max(camPos.y, camGround + 0.35)
       camera.position.lerp(camPos, 0.12)
       // 看向角色身体中心：back 看后背，front 看正面
       const target = this.group.position.clone()
@@ -671,6 +690,7 @@ export class Player {
     window.removeEventListener('touchend', this.onTouchEnd)
     window.removeEventListener('touchcancel', this.onTouchEnd)
     window.removeEventListener('wheel', this.onWheel)
+    window.removeEventListener('resize', this.recalcJoyCenter)
     if (this.mixer) {
       this.mixer.stopAllAction()
       this.mixer.uncacheRoot(this.glbRoot ?? this.group)

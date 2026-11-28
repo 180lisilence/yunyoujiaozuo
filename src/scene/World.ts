@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { CSS2DRenderer, CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js'
+import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js'
 import { SPOTS, type SpotConfig } from '../data/spots'
 import { grassTexture, roadTexture, wallTexture, waterTexture } from '../textures/TextureFactory'
 import { heightAt } from './terrain'
@@ -527,6 +527,37 @@ export class World {
     this.obstacles.push({ x, z, radius: 13 })
   }
 
+  /** 生成参与深度遮挡的文字标签 Sprite：被建筑挡住时正确隐藏，不再穿透模型显示 */
+  private makeLabelSprite(text: string, fontSize = 13): THREE.Sprite {
+    const padX = 12
+    const padY = 8
+    const cv = document.createElement('canvas')
+    let ctx = cv.getContext('2d')!
+    ctx.font = `bold ${fontSize}px "Microsoft YaHei", sans-serif`
+    const tw = Math.ceil(ctx.measureText(text).width)
+    cv.width = tw + padX * 2
+    cv.height = fontSize + padY * 2
+    ctx = cv.getContext('2d')!
+    ctx.font = `bold ${fontSize}px "Microsoft YaHei", sans-serif`
+    ctx.textBaseline = 'middle'
+    ctx.fillStyle = 'rgba(10,18,30,.55)'
+    ctx.fillRect(0, 0, cv.width, cv.height)
+    ctx.fillStyle = '#e8eef7'
+    ctx.fillText(text, padX, cv.height / 2)
+    const tex = new THREE.CanvasTexture(cv)
+    tex.colorSpace = THREE.SRGBColorSpace
+    const mat = new THREE.SpriteMaterial({
+      map: tex,
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+    })
+    const sprite = new THREE.Sprite(mat)
+    const s = 0.011
+    sprite.scale.set(cv.width * s, cv.height * s, 1)
+    return sprite
+  }
+
   /** 为点位生成标记（立柱 + 顶部色标 + 文字标签） */
   addSpotMarker(spot: SpotConfig) {
     const [x, z] = spot.position
@@ -552,12 +583,7 @@ export class World {
     group.add(ball)
     this.pickables.push(ball)
 
-    const labelDiv = document.createElement('div')
-    labelDiv.style.fontSize = '12px'
-    labelDiv.style.color = '#e8eef7'
-    labelDiv.style.textShadow = '0 1px 3px rgba(0,0,0,.8)'
-    labelDiv.textContent = spot.name
-    const label = new CSS2DObject(labelDiv)
+    const label = this.makeLabelSprite(spot.name, 13)
     label.position.set(0, 3.4, 0)
     group.add(label)
 
@@ -675,12 +701,7 @@ export class World {
       g.add(frame, pic, legL, legR)
     }
 
-    const div = document.createElement('div')
-    div.style.fontSize = '16px'
-    div.style.color = '#fff'
-    div.style.textShadow = '0 1px 4px rgba(0,0,0,.8)'
-    div.textContent = spot.name
-    const label = new CSS2DObject(div)
+    const label = this.makeLabelSprite(spot.name, 16)
     label.position.set(0, 6.2, 0)
     g.add(label)
 
