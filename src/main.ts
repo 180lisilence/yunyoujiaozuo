@@ -16,8 +16,6 @@ let overview: OrbitControls | null = null
 let mode: 'roam' | 'overview' = 'roam'
 let selected: CharacterConfig = CHARACTERS[0]
 let raf = 0
-/** 临时位置调试输出（验收后移除） */
-let dbgPos: HTMLElement | null = null
 
 /** 子地图：当前进入的景点；非空时主场景暂停玩家控制，仅保留背景渲染 */
 let subSpot: SpotConfig | null = null

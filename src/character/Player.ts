@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import type { CharacterConfig } from '../config/characters'
+import { debugLog } from '../util/debug'
 
 const MOVE_SPEED = 12
 const RUN_MULTIPLIER = 1.8
@@ -90,7 +91,7 @@ export class Player {
         this.glbRoot = root
         this.group.add(root)
         this.useGlb = true
-        console.info('[player] GLB loaded:', this.config.id)
+        debugLog('[player] GLB loaded:', this.config.id)
       },
       undefined,
       () => {
@@ -207,13 +208,9 @@ export class Player {
 
   private onKeyDown = (e: KeyboardEvent) => {
     this.keys.add(e.code)
-    console.log('[key] down', e.code)
     if (e.code === 'Space') e.preventDefault()
   }
-  private onKeyUp = (e: KeyboardEvent) => {
-    this.keys.delete(e.code)
-    console.log('[key] up', e.code)
-  }
+  private onKeyUp = (e: KeyboardEvent) => this.keys.delete(e.code)
   private onMouseDown = (e: MouseEvent) => {
     if ((e.target as HTMLElement).tagName === 'CANVAS') {
       this.dragging = true
