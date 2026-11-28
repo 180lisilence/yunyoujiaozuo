@@ -6,11 +6,16 @@ import { debugLog } from '../util/debug'
 const MOVE_SPEED = 12
 const RUN_MULTIPLIER = 1.8
 const CAM_DISTANCE = 12
+const MIN_DISTANCE = 3
+const MAX_DISTANCE = 20
+const EYE_HEIGHT = 1.7
 const PLAYER_RADIUS = 0.5
 const JUMP_SPEED = 9
 const GRAVITY = 22
 /** 脚底相对地表的补偿；地面网格加密后直接贴地，不再额外抬升，避免悬空 */
 const FOOT_LIFT = 0
+/** MC 风格三档视角：第一人称 / 后背第三人称 / 正面第三人称 */
+type ViewMode = 'first' | 'back' | 'front'
 
 // 程序化人物固定配色
 const SKIN_COLOR = 0xf2c9a0
@@ -30,7 +35,7 @@ export class Player {
   group: THREE.Group
   private keys = new Set<string>()
   private yaw = 0
-  private pitch = 0.35
+  private pitch = 0.15
   private dragging = false
   private lastX = 0
   private lastY = 0
@@ -61,8 +66,10 @@ export class Player {
   private vy = 0
   private yOffset = 0
   private onGround = true
-  // 第一人称
-  firstPerson = false
+  // MC 风格三档视角
+  private view: ViewMode = 'back'
+  /** 第三人称观察距离（滚轮调节） */
+  private camDistance = CAM_DISTANCE
   /** 相机视角锁定：锁定后鼠标/触摸不再环视，相机追尾角色后背 */
   cameraLocked = false
   /** 俯瞰模式下隐藏地面方向箭头 */
@@ -253,7 +260,7 @@ export class Player {
     this.lastX = e.clientX
     this.lastY = e.clientY
     this.yaw -= dx * 0.005
-    this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.003, 0.1, 1.1)
+    this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.003, -1.35, 1.35)
   }
 
   private onTouchStart = (e: TouchEvent) => {
@@ -294,7 +301,7 @@ export class Player {
         this.lastX = t.clientX
         this.lastY = t.clientY
         this.yaw -= dx * 0.005
-        this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.003, 0.1, 1.1)
+        this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.003, -1.35, 1.35)
       }
     }
   }
@@ -309,6 +316,16 @@ export class Player {
         this.lookId = null
       }
     }
+  }
+
+  /** 滚轮：第三人称拉近/推远观察距离（MC 第三人称滚轮调距） */
+  private onWheel = (e: WheelEvent) => {
+    if (this.view === 'first') return
+    this.camDistance = THREE.MathUtils.clamp(
+      this.camDistance + e.deltaY * 0.01,
+      MIN_DISTANCE,
+      MAX_DISTANCE,
+    )
   }
 
   private moveJoyPad(x: number, y: number) {
@@ -339,6 +356,7 @@ export class Player {
     window.addEventListener('touchmove', this.onTouchMove, { passive: false })
     window.addEventListener('touchend', this.onTouchEnd)
     window.addEventListener('touchcancel', this.onTouchEnd)
+    window.addEventListener('wheel', this.onWheel, { passive: true })
   }
 
   get position(): THREE.Vector3 {
@@ -358,7 +376,9 @@ export class Player {
       moveZ: this.lastMove.z,
       pushCount: this.pushCount,
       onGround: this.onGround,
-      firstPerson: this.firstPerson,
+      view: this.view,
+      firstPerson: this.view === 'first',
+      camDistance: this.camDistance,
       cameraLocked: this.cameraLocked,
     }
   }
@@ -424,22 +444,27 @@ export class Player {
         : 'idle'
     this.updateAnimation(animState, moving, running, dt)
 
-    if (this.firstPerson) {
-      // 第一人称：相机贴在头部高度，视线朝前方
-      const eye = this.group.position.clone()
-      eye.y += 2.1
-      camera.position.copy(eye)
-      camera.lookAt(eye.clone().add(forward))
-    } else {
-      // 第三人称跟随相机：位于角色身后（-forward），视线朝向角色前方
-      const offset = new THREE.Vector3(
-        -Math.sin(this.yaw) * Math.cos(this.pitch),
-        Math.sin(this.pitch),
-        -Math.cos(this.yaw) * Math.cos(this.pitch),
-      ).multiplyScalar(CAM_DISTANCE)
-      const desired = this.group.position.clone().add(offset)
+    // 视线方向（含俯仰）；水平前向 forward 用于移动与机位环绕
+    const lookDir = new THREE.Vector3(
+      Math.sin(this.yaw) * Math.cos(this.pitch),
+      Math.sin(this.pitch),
+      Math.cos(this.yaw) * Math.cos(this.pitch),
+    )
 
-      // 遮挡避让：从眼部到目标机位做射线，中途被建筑/树/沙盘挡住时，拉近到遮挡点前
+    if (this.view === 'first') {
+      // 第一人称：相机在眼部，视线沿 yaw/pitch 方向
+      const eye = this.group.position.clone()
+      eye.y += EYE_HEIGHT
+      camera.position.copy(eye)
+      camera.lookAt(eye.clone().add(lookDir))
+    } else {
+      // 第三人称：back 机位在角色身后（-forward），front 机位在脸前方（+forward）
+      const sign = this.view === 'front' ? 1 : -1
+      const horiz = forward.clone().multiplyScalar(sign * this.camDistance * Math.cos(this.pitch))
+      const desired = this.group.position.clone().add(horiz)
+      desired.y += 1.2 + Math.sin(this.pitch) * this.camDistance * 0.4
+
+      // 遮挡避让：从眼部到目标机位做射线，中途被建筑/树/沙盘挡住时拉近到遮挡点前
       const eye = this.group.position.clone()
       eye.y += 1.6
       const rayDir = desired.clone().sub(eye)
@@ -450,17 +475,17 @@ export class Player {
       const hits = this.camRay.intersectObjects(occluders, false)
       let camPos = desired
       if (hits.length > 0) {
-        camPos = eye.clone().addScaledVector(rayDir, Math.max(1.4, hits[0].distance - 0.6))
+        camPos = eye.clone().addScaledVector(rayDir, Math.max(1.2, hits[0].distance - 0.6))
       }
       camera.position.lerp(camPos, 0.12)
-      // 视线看向角色前方落点，使角色沉到画面下方，中心准心与人物拉开距离
-      const ahead = this.group.position.clone().addScaledVector(forward, 4)
-      ahead.y = 1.2
-      camera.lookAt(ahead)
+      // 看向角色身体中心：back 看后背，front 看正面
+      const target = this.group.position.clone()
+      target.y += 1.4
+      camera.lookAt(target)
     }
 
     // 第一人称 / 俯瞰下隐藏地面方向箭头；自身部件仅第一人称隐藏
-    const visible = !this.firstPerson
+    const visible = this.view !== 'first'
     for (const p of this.parts) p.visible = visible
     if (this.glbRoot) this.glbRoot.visible = visible
     this.crosshair.visible = visible && !this.overviewHidden
@@ -529,10 +554,22 @@ export class Player {
     }
   }
 
-  /** 切换第一 / 第三人称，返回当前是否为第一人称 */
-  toggleFirstPerson(): boolean {
-    this.firstPerson = !this.firstPerson
-    return this.firstPerson
+  /** MC F5 风格三档循环：第一人称 → 后背第三人称 → 正面第三人称 → 第一人称，返回当前档位 */
+  cycleView(): ViewMode {
+    const order: ViewMode[] = ['first', 'back', 'front']
+    const idx = order.indexOf(this.view)
+    this.view = order[(idx + 1) % order.length]
+    return this.view
+  }
+
+  /** 当前视角档位（供外部读取/调试） */
+  getView(): ViewMode {
+    return this.view
+  }
+
+  /** 兼容旧调用：是否第一人称 */
+  get firstPerson(): boolean {
+    return this.view === 'first'
   }
 
   /** 切换相机视角锁定，返回当前是否锁定 */
@@ -544,7 +581,7 @@ export class Player {
   /** 俯瞰模式下隐藏地面方向箭头；回到漫游时恢复（受第一人称隐藏规则约束） */
   setOverviewHidden(hidden: boolean) {
     this.overviewHidden = hidden
-    this.crosshair.visible = !hidden && !this.firstPerson
+    this.crosshair.visible = !hidden && this.view !== 'first'
   }
 
   /** 障碍推回：方块建筑按 AABB 推出，其余按圆形推出，避免穿模 */
@@ -599,6 +636,7 @@ export class Player {
     window.removeEventListener('touchmove', this.onTouchMove)
     window.removeEventListener('touchend', this.onTouchEnd)
     window.removeEventListener('touchcancel', this.onTouchEnd)
+    window.removeEventListener('wheel', this.onWheel)
     if (this.mixer) {
       this.mixer.stopAllAction()
       this.mixer.uncacheRoot(this.glbRoot ?? this.group)

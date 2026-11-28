@@ -101,7 +101,7 @@ function updateDebugPanel() {
     `pos: ${d.x.toFixed(2)}, ${d.y.toFixed(2)}, ${d.z.toFixed(2)}\n` +
     `move: ${d.moveX.toFixed(2)}, ${d.moveZ.toFixed(2)}\n` +
     `yaw: ${d.yaw.toFixed(2)}  pitch: ${d.pitch.toFixed(2)}\n` +
-    `push: ${d.pushCount}  ground: ${d.onGround}  fp: ${d.firstPerson}  lock: ${d.cameraLocked}`
+    `push: ${d.pushCount}  ground: ${d.onGround}  view: ${d.view}  dist: ${d.camDistance.toFixed(1)}  lock: ${d.cameraLocked}`
 }
 
 /* ---------- 进入游戏 ---------- */
@@ -144,6 +144,8 @@ function enterGame() {
     get player() { return player },
     get world() { return world },
     get mode() { return mode },
+    get subSpot() { return subSpot },
+    get overviewEnabled() { return overview?.enabled ?? null },
   }
   loop()
 }
@@ -336,8 +338,8 @@ const btnTime = $<HTMLButtonElement>('btn-time')
 const btnWeather = $<HTMLButtonElement>('btn-weather')
 
 function toggleCamera() {
-  const fp = player?.toggleFirstPerson() ?? false
-  btnCamera.textContent = fp ? '第三人称' : '第一人称'
+  const v = player?.cycleView() ?? 'back'
+  btnCamera.textContent = v === 'first' ? '第一人称' : v === 'front' ? '正面视角' : '后背视角'
 }
 function toggleLock() {
   const locked = player?.toggleCameraLock() ?? false
@@ -366,7 +368,7 @@ btnWeather.addEventListener('click', toggleWeather)
 btnTime.addEventListener('click', cycleTime)
 
 window.addEventListener('keydown', (e) => {
-  if (e.code === 'KeyV') toggleCamera()
+  if (e.code === 'KeyV' || e.code === 'F5') { e.preventDefault(); toggleCamera() }
   else if (e.code === 'KeyT') cycleTime()
   else if (e.code === 'KeyN') toggleWeather()
   else if (e.code === 'KeyL') toggleLock()
