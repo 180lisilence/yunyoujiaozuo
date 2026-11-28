@@ -5,6 +5,7 @@ import { Player } from './character/Player'
 import { CHARACTERS, type CharacterConfig } from './config/characters'
 import { SPOTS, type SpotConfig } from './data/spots'
 import { DEBUG } from './util/debug'
+import { audio } from './audio/audioManager'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T
@@ -134,6 +135,10 @@ function enterGame() {
 
   renderSpotList()
   bindCanvasPick()
+  // 首次用户交互（点击/按键）解锁 AudioContext 并启动 BGM
+  const unlockAudio = () => audio.unlock()
+  window.addEventListener('pointerdown', unlockAudio, { once: true })
+  window.addEventListener('keydown', unlockAudio, { once: true })
   // 调试句柄：便于在浏览器控制台读取内部状态，定位后可移除
   ;(window as unknown as Record<string, unknown>).__debug = {
     get player() { return player },
@@ -170,6 +175,7 @@ function renderSpotList() {
 function showInfo(spot: SpotConfig) {
   $('info-title').textContent = spot.name
   $('info-desc').textContent = spot.desc
+  audio.playChime()
   const img = $<HTMLImageElement>('info-img')
   if (spot.image) {
     img.src = spot.image
@@ -204,6 +210,8 @@ function enterSubMap(spot: SpotConfig) {
   enteredId = spot.id
   markChecked(spot)
   world?.showSubMap(spot)
+  audio.pauseBgm()
+  audio.playChime()
   $('submap-title').textContent = spot.name
   $('submap-desc').textContent = spot.desc
   const img = $<HTMLImageElement>('submap-img')
@@ -219,6 +227,7 @@ function enterSubMap(spot: SpotConfig) {
 function exitSubMap() {
   if (!subSpot || !player) return
   world?.hideSubMap()
+  audio.resumeBgm()
   // 把玩家放到点位外侧，避免返回瞬间又落进触发半径
   const [x, z] = subSpot.position
   const dx = player.group.position.x - x
@@ -322,6 +331,7 @@ let weather: 'clear' | 'fog' = 'clear'
 
 const btnCamera = $<HTMLButtonElement>('btn-camera')
 const btnLock = $<HTMLButtonElement>('btn-lock')
+const btnMute = $<HTMLButtonElement>('btn-mute')
 const btnTime = $<HTMLButtonElement>('btn-time')
 const btnWeather = $<HTMLButtonElement>('btn-weather')
 
@@ -332,6 +342,11 @@ function toggleCamera() {
 function toggleLock() {
   const locked = player?.toggleCameraLock() ?? false
   btnLock.textContent = locked ? '解锁视角' : '锁定视角'
+}
+function toggleMute() {
+  const muted = !audio.isMuted
+  audio.setMuted(muted)
+  btnMute.textContent = muted ? '取消静音' : '静音'
 }
 function cycleTime() {
   timeIdx = (timeIdx + 1) % TIME_PRESETS.length
@@ -346,6 +361,7 @@ function toggleWeather() {
 
 btnCamera.addEventListener('click', toggleCamera)
 btnLock.addEventListener('click', toggleLock)
+btnMute.addEventListener('click', toggleMute)
 btnWeather.addEventListener('click', toggleWeather)
 btnTime.addEventListener('click', cycleTime)
 
