@@ -34,6 +34,21 @@ export class World {
   private occluders: THREE.Mesh[] = []
   /** 已落建筑的包围半宽/半深，供树木与新建筑避让 */
   private buildings: { x: number; z: number; halfW: number; halfD: number }[] = []
+  /** 路网中心线：纵向（x 固定）与横向（z 固定），供建筑/树木/行人避让 */
+  private roadV = [0, -30, 30, -60, 60]
+  private roadH = [0, -30, 30, -60, 60]
+  /** 走动行人 */
+  private pedestrians: {
+    group: THREE.Group
+    legL: THREE.Mesh
+    legR: THREE.Mesh
+    armL: THREE.Mesh
+    armR: THREE.Mesh
+    speed: number
+    targetX: number
+    targetZ: number
+    phase: number
+  }[] = []
   /** 子地图三维占位场景；进入时隐藏主场景物件，退出后恢复 */
   private subGroup: THREE.Group | null = null
   private savedVisibility: [THREE.Object3D, boolean][] = []
@@ -77,6 +92,8 @@ export class World {
       500,
     )
     this.camera.position.set(0, 28, 42)
+    // 相机加入场景图：第一人称手臂作为相机子节点才能被遍历渲染
+    this.scene.add(this.camera)
 
     this.setupLights()
     this.buildGround()
@@ -85,6 +102,7 @@ export class World {
     this.buildTrees()
     this.buildWater()
     this.buildLandmarks()
+    this.buildPedestrians()
   }
 
   private setupLights() {
@@ -146,11 +164,37 @@ export class World {
       road.receiveShadow = true
       this.scene.add(road)
     }
-    // 纵向道路贯穿；横向道路在中央交叉口断开为左右两段，避免两片路面叠层 z-fighting
-    mkRoad(8, GROUND_SIZE, 0, 0)
-    const half = (GROUND_SIZE - 8) / 2
-    mkRoad(half, 8, -(4 + half / 2), 0)
-    mkRoad(half, 8, 4 + half / 2, 0)
+    // 纵向道路（沿 z 贯通）：中央主路宽 8，两侧次干道宽 6
+    for (const x of this.roadV) {
+      const w = x === 0 ? 8 : 6
+      if (x === 0) {
+        mkRoad(w, GROUND_SIZE, 0, 0)
+      } else {
+        const half = (GROUND_SIZE - w) / 2
+        mkRoad(w, half, x, -(4 + half / 2))
+        mkRoad(w, half, x, 4 + half / 2)
+      }
+    }
+    // 横向道路（沿 x）：在中央交叉口断开为左右两段，避免叠层 z-fighting
+    for (const z of this.roadH) {
+      const w = z === 0 ? 8 : 6
+      if (z === 0) {
+        const half = (GROUND_SIZE - w) / 2
+        mkRoad(half, w, -(4 + half / 2), 0)
+        mkRoad(half, w, 4 + half / 2, 0)
+      } else {
+        const half = (GROUND_SIZE - w) / 2
+        mkRoad(half, w, -(4 + half / 2), z)
+        mkRoad(half, w, 4 + half / 2, z)
+      }
+    }
+  }
+
+  /** 距道路中心线过近（含路宽与退让）则视为在路面上，供建筑/树木避让 */
+  private nearRoad(x: number, z: number): boolean {
+    for (const rx of this.roadV) if (Math.abs(x - rx) < 5) return true
+    for (const rz of this.roadH) if (Math.abs(z - rz) < 5) return true
+    return false
   }
 
   private buildCityBlocks() {
@@ -168,12 +212,12 @@ export class World {
       seed = (seed * 9301 + 49297) % 233280
       return seed / 233280
     }
-    for (let i = 0; i < 46; i++) {
-      const x = (rand() - 0.5) * 170
-      const z = (rand() - 0.5) * 170
-      if (Math.abs(x) < 8 || Math.abs(z) < 8) continue
+    for (let i = 0; i < 88; i++) {
+      const x = (rand() - 0.5) * 180
+      const z = (rand() - 0.5) * 180
+      if (this.nearRoad(x, z)) continue
       if (this.nearSpot(x, z)) continue
-      const h = 3 + rand() * 12
+      const h = 3 + rand() * 13
       const w = 4 + rand() * 6
       const d = 4 + rand() * 6
       const halfW = w / 2
@@ -210,6 +254,7 @@ export class World {
       if (this.nearSpot(x, z)) return
       // 路口交叉处留空，避免行道树挤在十字路口
       if (Math.abs(x) < 10 && Math.abs(z) < 10) return
+      if (this.nearRoad(x, z)) return
       // 避让已落建筑，避免树冠压楼
       const nearBuilding = this.buildings.some(
         (b) => Math.abs(x - b.x) < b.halfW + 1.4 && Math.abs(z - b.z) < b.halfD + 1.4,
@@ -343,6 +388,95 @@ export class World {
       const dz = s.position[1] - z
       return dx * dx + dz * dz < r * r
     })
+  }
+
+  /** 在某条道路上取一个随机点：vertical 固定 x 沿路走，否则固定 z */
+  private randomRoadPoint(rand: () => number): [number, number] {
+    const vertical = rand() > 0.5
+    const line = vertical
+      ? this.roadV[Math.floor(rand() * this.roadV.length)]
+      : this.roadH[Math.floor(rand() * this.roadH.length)]
+    const along = (rand() - 0.5) * 160
+    return vertical ? [line, along] : [along, line]
+  }
+
+  /** 程序化低多边形路人：沿街道游走，带摆臂摆腿动画 */
+  private buildPedestrians() {
+    const skinColors = [0xf2c9a0, 0xe8b98a, 0xc98d63]
+    const tops = ['#4ea1ff', '#52d98a', '#ff8c42', '#c2a9b0', '#9fb4b8', '#b58a7a']
+    const pants = ['#3a4250', '#556274', '#4a3f35', '#2b2b2b']
+    let seed = 31
+    const rand = () => {
+      seed = (seed * 9301 + 49297) % 233280
+      return seed / 233280
+    }
+
+    const N = 14
+    for (let i = 0; i < N; i++) {
+      const [sx, sz] = this.randomRoadPoint(rand)
+      const topMat = new THREE.MeshStandardMaterial({ color: tops[Math.floor(rand() * tops.length)], roughness: 0.9 })
+      const pantMat = new THREE.MeshStandardMaterial({ color: pants[Math.floor(rand() * pants.length)], roughness: 1 })
+      const skinMat = new THREE.MeshStandardMaterial({ color: skinColors[Math.floor(rand() * skinColors.length)], roughness: 0.9 })
+
+      const g = new THREE.Group()
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.7, 0.3), topMat)
+      torso.position.y = 1.05
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), skinMat)
+      head.position.y = 1.6
+      const legGeo = new THREE.BoxGeometry(0.18, 0.6, 0.2)
+      legGeo.translate(0, -0.3, 0)
+      const legL = new THREE.Mesh(legGeo, pantMat)
+      legL.position.set(-0.13, 0.72, 0)
+      const legR = new THREE.Mesh(legGeo, pantMat)
+      legR.position.set(0.13, 0.72, 0)
+      const armGeo = new THREE.BoxGeometry(0.15, 0.6, 0.18)
+      armGeo.translate(0, -0.3, 0)
+      const armL = new THREE.Mesh(armGeo, topMat)
+      armL.position.set(-0.34, 1.3, 0)
+      const armR = new THREE.Mesh(armGeo, topMat)
+      armR.position.set(0.34, 1.3, 0)
+      g.add(torso, head, legL, legR, armL, armR)
+      g.position.set(sx, heightAt(sx, sz), sz)
+      this.scene.add(g)
+
+      const [tx, tz] = this.randomRoadPoint(rand)
+      this.pedestrians.push({
+        group: g,
+        legL, legR, armL, armR,
+        speed: 1.4 + rand() * 1.1,
+        targetX: tx,
+        targetZ: tz,
+        phase: rand() * 6.28,
+      })
+    }
+  }
+
+  /** 行人逐帧游走：朝目标点移动、贴地形、朝向行进方向并摆臂摆腿；到达后换路点 */
+  private updatePedestrians(dt: number) {
+    for (const p of this.pedestrians) {
+      const g = p.group
+      const dx = p.targetX - g.position.x
+      const dz = p.targetZ - g.position.z
+      const dist = Math.hypot(dx, dz)
+      if (dist < 2) {
+        const [tx, tz] = this.randomRoadPoint(Math.random)
+        p.targetX = tx
+        p.targetZ = tz
+        continue
+      }
+      const nx = dx / dist
+      const nz = dz / dist
+      g.position.x += nx * p.speed * dt
+      g.position.z += nz * p.speed * dt
+      g.position.y = heightAt(g.position.x, g.position.z)
+      g.rotation.y = Math.atan2(nx, nz)
+      p.phase += dt * 8
+      const swing = Math.sin(p.phase) * 0.4
+      p.legL.rotation.x = swing
+      p.legR.rotation.x = -swing
+      p.armL.rotation.x = -swing
+      p.armR.rotation.x = swing
+    }
   }
 
   /** 城市沙盘：抬高展台 + 微缩体块群，作为与景点同级的模块 */
@@ -609,6 +743,7 @@ export class World {
   update(dt = 0.016) {
     if (this.autoCycle) this.timeOfDay = (this.timeOfDay + dt / DAY_LENGTH) % 1
     this.applyEnvironment()
+    this.updatePedestrians(dt)
 
     // 水面：纹理漂移 + 顶点正弦起伏，呈现流动波纹
     this.waterTime += dt

@@ -53,6 +53,10 @@ export class Player {
   private legR!: THREE.Mesh
   private pack!: THREE.Mesh
   private walkPhase = 0
+  /** 第一人称可见手臂（相机子节点，仅 first 档显示） */
+  private fpArms!: THREE.Group
+  private fpArmL!: THREE.Group
+  private fpArmR!: THREE.Group
   /** 加载成功后的 GLB 模型根节点；未加载或失败时为 null，使用程序化占位 */
   private glbRoot: THREE.Object3D | null = null
   private useGlb = false
@@ -91,6 +95,7 @@ export class Player {
     this.group = new THREE.Group()
     this.buildCharacter()
     this.buildCrosshair()
+    this.buildFirstPersonArms()
     this.group.rotation.y = this.yaw
     this.joyKnob = document.getElementById('joy-knob') ?? undefined
     this.bindInput()
@@ -236,6 +241,28 @@ export class Player {
     g.position.set(0, 0.05, 0.9)
     this.crosshair = g
     this.group.add(g)
+  }
+
+  /** 第一人称手臂：作为相机子节点挂在视野下方两侧，仅第一人称显示 */
+  private buildFirstPersonArms() {
+    const cloth = new THREE.MeshStandardMaterial({ color: this.config.color, roughness: 0.85 })
+    const skin = new THREE.MeshStandardMaterial({ color: SKIN_COLOR, roughness: 0.85 })
+    const mk = (side: number) => {
+      const arm = new THREE.Group()
+      const fore = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.52, 0.17), cloth)
+      fore.position.y = -0.16
+      const hand = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.16), skin)
+      hand.position.y = -0.5
+      arm.add(fore, hand)
+      arm.position.set(0.26 * side, -0.26, -0.62)
+      arm.rotation.x = 0.35
+      return arm
+    }
+    this.fpArmL = mk(-1)
+    this.fpArmR = mk(1)
+    this.fpArms = new THREE.Group()
+    this.fpArms.add(this.fpArmL, this.fpArmR)
+    this.fpArms.visible = false
   }
 
   private onKeyDown = (e: KeyboardEvent) => {
@@ -457,7 +484,14 @@ export class Player {
       eye.y += EYE_HEIGHT
       camera.position.copy(eye)
       camera.lookAt(eye.clone().add(lookDir))
+      // 挂第一人称手臂到相机，走路轻微摆动
+      if (this.fpArms.parent !== camera) camera.add(this.fpArms)
+      this.fpArms.visible = true
+      const swing = moving ? Math.sin(this.walkPhase) * 0.1 : 0
+      this.fpArmR.rotation.x = 0.3 + swing
+      this.fpArmL.rotation.x = 0.3 - swing
     } else {
+      this.fpArms.visible = false
       // 第三人称：back 机位在角色身后（-forward），front 机位在脸前方（+forward）
       const sign = this.view === 'front' ? 1 : -1
       const horiz = forward.clone().multiplyScalar(sign * this.camDistance * Math.cos(this.pitch))
