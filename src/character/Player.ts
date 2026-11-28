@@ -65,6 +65,9 @@ export class Player {
   private lookId: number | null = null
   private joyCenter = { x: 0, y: 0 }
   private joyKnob?: HTMLElement
+  /** 调试：本帧碰撞推回次数、上一帧移动向量 */
+  private pushCount = 0
+  private lastMove = new THREE.Vector3()
 
   constructor(
     private config: CharacterConfig,
@@ -319,7 +322,25 @@ export class Player {
     return this.group.position
   }
 
+  /** 调试 HUD 数据：按键集合、坐标、朝向、移动向量、碰撞推回次数 */
+  getDebugInfo() {
+    return {
+      keys: [...this.keys],
+      x: this.group.position.x,
+      y: this.group.position.y,
+      z: this.group.position.z,
+      yaw: this.yaw,
+      pitch: this.pitch,
+      moveX: this.lastMove.x,
+      moveZ: this.lastMove.z,
+      pushCount: this.pushCount,
+      onGround: this.onGround,
+      firstPerson: this.firstPerson,
+    }
+  }
+
   update(dt: number, camera: THREE.PerspectiveCamera, bound: number, obstacles: Obstacle[] = [], occluders: THREE.Object3D[] = []) {
+    this.pushCount = 0
     const forward = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw))
     const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw))
 
@@ -333,6 +354,7 @@ export class Player {
     move.addScaledVector(forward, this.joy.y)
 
     const moving = move.lengthSq() > 0
+    this.lastMove.copy(move)
     const running = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')
     const speed = MOVE_SPEED * (running ? RUN_MULTIPLIER : 1)
 
@@ -456,6 +478,7 @@ export class Player {
         } else {
           pos.z = o.z + (pz >= 0 ? 1 : -1) * (o.halfD + PLAYER_RADIUS)
         }
+        this.pushCount++
         continue
       }
       const dx = pos.x - o.x
@@ -470,6 +493,7 @@ export class Player {
       } else {
         pos.x = o.x + min
       }
+      this.pushCount++
     }
   }
 

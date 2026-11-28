@@ -4,6 +4,7 @@ import { World } from './scene/World'
 import { Player } from './character/Player'
 import { CHARACTERS, type CharacterConfig } from './config/characters'
 import { SPOTS, type SpotConfig } from './data/spots'
+import { DEBUG } from './util/debug'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T
@@ -16,6 +17,9 @@ let overview: OrbitControls | null = null
 let mode: 'roam' | 'overview' = 'roam'
 let selected: CharacterConfig = CHARACTERS[0]
 let raf = 0
+/** 调试 HUD 面板（?debug=1 常显，~ 键切换） */
+let debugPanel: HTMLElement | null = null
+let debugPanelVisible = DEBUG
 
 /** 子地图：当前进入的景点；非空时主场景暂停玩家控制，仅保留背景渲染 */
 let subSpot: SpotConfig | null = null
@@ -77,6 +81,28 @@ function renderCards() {
   })
 }
 
+/* ---------- 调试 HUD ---------- */
+function ensureDebugPanel() {
+  if (debugPanel) return
+  debugPanel = document.createElement('div')
+  debugPanel.id = 'debug-panel'
+  debugPanel.style.cssText =
+    'position:fixed;left:10px;bottom:70px;z-index:9999;font:12px/1.5 monospace;color:#e8f4ff;background:rgba(10,20,35,.78);padding:8px 10px;border-radius:6px;white-space:pre;pointer-events:none;'
+  debugPanel.style.display = debugPanelVisible ? 'block' : 'none'
+  document.body.appendChild(debugPanel)
+}
+
+function updateDebugPanel() {
+  if (!debugPanel || !debugPanelVisible || !player) return
+  const d = player.getDebugInfo()
+  debugPanel.textContent =
+    `keys: [${d.keys.join(',')}]\n` +
+    `pos: ${d.x.toFixed(2)}, ${d.y.toFixed(2)}, ${d.z.toFixed(2)}\n` +
+    `move: ${d.moveX.toFixed(2)}, ${d.moveZ.toFixed(2)}\n` +
+    `yaw: ${d.yaw.toFixed(2)}  pitch: ${d.pitch.toFixed(2)}\n` +
+    `push: ${d.pushCount}  ground: ${d.onGround}  fp: ${d.firstPerson}`
+}
+
 /* ---------- 进入游戏 ---------- */
 function enterGame() {
   $('screen-select').classList.add('hidden')
@@ -97,6 +123,7 @@ function enterGame() {
   // 出生在纵向道路中央开阔段，避免落在随机建筑/树木包围里被碰撞推住
   player.group.position.set(0, 0, 14)
   world.scene.add(player.group)
+  ensureDebugPanel()
 
   overview = new OrbitControls(world.camera, world.renderer.domElement)
   overview.enabled = false
@@ -273,6 +300,8 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyBackquote') {
     cursorHidden = !cursorHidden
     document.body.style.cursor = cursorHidden ? 'none' : ''
+    debugPanelVisible = !debugPanelVisible
+    if (debugPanel) debugPanel.style.display = debugPanelVisible ? 'block' : 'none'
     e.preventDefault()
   }
 })
@@ -327,6 +356,8 @@ $('btn-back').addEventListener('click', () => {
   player?.dispose()
   overview?.dispose()
   world?.dispose()
+  debugPanel?.remove()
+  debugPanel = null
   world = null
   player = null
   overview = null
@@ -348,6 +379,7 @@ function loop() {
   } else if (overview) {
     overview.update()
   }
+  updateDebugPanel()
   world.update(dt)
 }
 
