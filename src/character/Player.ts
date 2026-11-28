@@ -1,0 +1,506 @@
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import type { CharacterConfig } from '../config/characters'
+
+const MOVE_SPEED = 12
+const RUN_MULTIPLIER = 1.8
+const CAM_DISTANCE = 12
+const PLAYER_RADIUS = 0.5
+const CROSSHAIR_DISTANCE = 6
+const JUMP_SPEED = 9
+const GRAVITY = 22
+/** 脚底相对地表的补偿；地面网格加密后直接贴地，不再额外抬升，避免悬空 */
+const FOOT_LIFT = 0
+
+// 程序化人物固定配色
+const SKIN_COLOR = 0xf2c9a0
+const HAIR_COLOR = 0x3a2a20
+const SHOE_COLOR = 0x2b2b2b
+
+export interface Obstacle {
+  x: number
+  z: number
+  radius: number
+  /** 方块建筑的包围半宽/半深；缺失时按圆形障碍处理 */
+  halfW?: number
+  halfD?: number
+}
+
+export class Player {
+  group: THREE.Group
+  private keys = new Set<string>()
+  private yaw = 0
+  private pitch = 0.35
+  private dragging = false
+  private lastX = 0
+  private lastY = 0
+  private crosshair!: THREE.Group
+  /** 相机遮挡检测复用射线 */
+  private camRay = new THREE.Raycaster()
+
+  // 程序化人物部件
+  private parts: THREE.Object3D[] = []
+  private torso!: THREE.Mesh
+  private head!: THREE.Mesh
+  private armL!: THREE.Mesh
+  private armR!: THREE.Mesh
+  private legL!: THREE.Mesh
+  private legR!: THREE.Mesh
+  private pack!: THREE.Mesh
+  private walkPhase = 0
+  /** 加载成功后的 GLB 模型根节点；未加载或失败时为 null，使用程序化占位 */
+  private glbRoot: THREE.Object3D | null = null
+  private useGlb = false
+
+  // 跳跃物理
+  private vy = 0
+  private yOffset = 0
+  private onGround = true
+  // 第一人称
+  firstPerson = false
+  // 触屏摇杆：x 右移、y 前移
+  private joy = new THREE.Vector2(0, 0)
+  private joyId: number | null = null
+  private lookId: number | null = null
+  private joyCenter = { x: 0, y: 0 }
+  private joyKnob?: HTMLElement
+
+  constructor(
+    private config: CharacterConfig,
+    private heightFn: (x: number, z: number) => number,
+  ) {
+    this.group = new THREE.Group()
+    this.buildCharacter()
+    this.buildCrosshair()
+    this.group.rotation.y = this.yaw
+    this.joyKnob = document.getElementById('joy-knob') ?? undefined
+    this.bindInput()
+    this.loadModel()
+  }
+
+  /** 异步加载 GLB 角色模型；成功后替换程序化占位，失败则保留占位回退 */
+  private loadModel() {
+    const loader = new GLTFLoader()
+    loader.load(
+      `/models/${this.config.id}.glb`,
+      (gltf) => {
+        const root = gltf.scene
+        this.fitModel(root)
+        for (const p of this.parts) this.group.remove(p)
+        this.glbRoot = root
+        this.group.add(root)
+        this.useGlb = true
+        console.info('[player] GLB loaded:', this.config.id)
+      },
+      undefined,
+      () => {
+        // 模型缺失或加载失败：保留程序化占位
+        this.useGlb = false
+        console.warn('[player] GLB fallback to placeholder:', this.config.id)
+      },
+    )
+  }
+
+  /** 把模型缩放到目标身高并将脚底对齐到 y=0；绕 Y 校正朝向，使脸朝前进方向、背包在背后 */
+  private fitModel(root: THREE.Object3D, targetHeight = 2.3) {
+    const box = new THREE.Box3().setFromObject(root)
+    const size = box.getSize(new THREE.Vector3())
+    if (size.y > 1e-5) {
+      root.scale.setScalar(targetHeight / size.y)
+    }
+    root.rotation.y = Math.PI
+    const box2 = new THREE.Box3().setFromObject(root)
+    root.position.y -= box2.min.y
+  }
+
+  /**
+   * 程序化拼装低多边形卡通人物（脚底为原点，总高约 2.3）。
+   * 上衣用 config.color，裤子/配饰用 config.accent；肤色/头发/鞋为固定色。
+   */
+  private buildCharacter() {
+    const clothMat = new THREE.MeshStandardMaterial({ color: this.config.color, roughness: 0.8 })
+    const accentMat = new THREE.MeshStandardMaterial({ color: this.config.accent, roughness: 0.8 })
+    const skinMat = new THREE.MeshStandardMaterial({ color: SKIN_COLOR, roughness: 0.85 })
+    const hairMat = new THREE.MeshStandardMaterial({ color: HAIR_COLOR, roughness: 0.9 })
+    const shoeMat = new THREE.MeshStandardMaterial({ color: SHOE_COLOR, roughness: 0.9 })
+
+    // 躯干（上衣）
+    this.torso = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.82, 0.52), clothMat)
+    this.torso.position.y = 1.18
+    this.torso.castShadow = true
+    this.group.add(this.torso)
+
+    // 头 + 头发 + 眼睛
+    this.head = new THREE.Mesh(new THREE.SphereGeometry(0.36, 14, 12), skinMat)
+    this.head.position.y = 1.98
+    this.head.castShadow = true
+    this.group.add(this.head)
+
+    const hairGeo = new THREE.SphereGeometry(0.38, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2)
+    const hair = new THREE.Mesh(hairGeo, hairMat)
+    hair.position.y = 2.0
+    this.group.add(hair)
+
+    const eyeGeo = new THREE.SphereGeometry(0.045, 8, 8)
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1a1a1a })
+    const eyeL = new THREE.Mesh(eyeGeo, eyeMat)
+    eyeL.position.set(-0.13, 2.0, 0.31)
+    const eyeR = new THREE.Mesh(eyeGeo, eyeMat)
+    eyeR.position.set(0.13, 2.0, 0.31)
+    this.group.add(eyeL, eyeR)
+
+    // 手臂：几何上移使枢轴在肩部，便于前后摆动
+    const armGeo = new THREE.BoxGeometry(0.2, 0.7, 0.22)
+    armGeo.translate(0, -0.35, 0)
+    this.armL = new THREE.Mesh(armGeo, clothMat)
+    this.armL.position.set(-0.55, 1.5, 0)
+    this.armL.castShadow = true
+    this.armR = new THREE.Mesh(armGeo, clothMat)
+    this.armR.position.set(0.55, 1.5, 0)
+    this.armR.castShadow = true
+    this.group.add(this.armL, this.armR)
+
+    // 腿：几何上移使枢轴在髋部
+    const legGeo = new THREE.BoxGeometry(0.22, 0.72, 0.26)
+    legGeo.translate(0, -0.36, 0)
+    this.legL = new THREE.Mesh(legGeo, accentMat)
+    this.legL.position.set(-0.22, 0.72, 0)
+    this.legL.castShadow = true
+    this.legR = new THREE.Mesh(legGeo, accentMat)
+    this.legR.position.set(0.22, 0.72, 0)
+    this.legR.castShadow = true
+    this.group.add(this.legL, this.legR)
+
+    // 鞋
+    const shoeGeo = new THREE.BoxGeometry(0.24, 0.14, 0.34)
+    const shoeL = new THREE.Mesh(shoeGeo, shoeMat)
+    shoeL.position.set(-0.22, 0.07, 0.04)
+    const shoeR = new THREE.Mesh(shoeGeo, shoeMat)
+    shoeR.position.set(0.22, 0.07, 0.04)
+    this.group.add(shoeL, shoeR)
+
+    // 背包（贴背部，z 负侧）
+    this.pack = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.7, 0.28), accentMat)
+    this.pack.position.set(0, 1.2, -0.42)
+    this.pack.castShadow = true
+    this.group.add(this.pack)
+
+    this.parts = [
+      this.torso, this.head, hair, eyeL, eyeR,
+      this.armL, this.armR, this.legL, this.legR,
+      shoeL, shoeR, this.pack,
+    ]
+  }
+
+  /** 前方落地点十字标记：与人物保持一段距离，随朝向指示前方方向 */
+  private buildCrosshair() {
+    const g = new THREE.Group()
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff })
+    const armX = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.03, 0.14), mat)
+    const armZ = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.03, 1.2), mat)
+    const dot = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.03, 0.22), mat)
+    g.add(armX, armZ, dot)
+    g.position.set(0, 0.05, CROSSHAIR_DISTANCE)
+    this.crosshair = g
+    this.group.add(g)
+  }
+
+  private onKeyDown = (e: KeyboardEvent) => {
+    this.keys.add(e.code)
+    console.log('[key] down', e.code)
+    if (e.code === 'Space') e.preventDefault()
+  }
+  private onKeyUp = (e: KeyboardEvent) => {
+    this.keys.delete(e.code)
+    console.log('[key] up', e.code)
+  }
+  private onMouseDown = (e: MouseEvent) => {
+    if ((e.target as HTMLElement).tagName === 'CANVAS') {
+      this.dragging = true
+      this.lastX = e.clientX
+      this.lastY = e.clientY
+    }
+  }
+  private onMouseUp = () => {
+    this.dragging = false
+  }
+  private onMouseMove = (e: MouseEvent) => {
+    if (!this.dragging) return
+    const dx = e.clientX - this.lastX
+    const dy = e.clientY - this.lastY
+    this.lastX = e.clientX
+    this.lastY = e.clientY
+    this.yaw -= dx * 0.005
+    this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.003, 0.1, 1.1)
+  }
+
+  private onTouchStart = (e: TouchEvent) => {
+    e.preventDefault()
+    const split = window.innerWidth * 0.45
+    for (const t of Array.from(e.changedTouches)) {
+      if (t.clientX < split) {
+        if (this.joyId === null) {
+          this.joyId = t.identifier
+          this.joyCenter = { x: t.clientX, y: t.clientY }
+          this.moveJoyPad(t.clientX, t.clientY)
+        }
+      } else if (this.lookId === null) {
+        this.lookId = t.identifier
+        this.lastX = t.clientX
+        this.lastY = t.clientY
+      }
+    }
+  }
+
+  private onTouchMove = (e: TouchEvent) => {
+    e.preventDefault()
+    for (const t of Array.from(e.changedTouches)) {
+      if (t.identifier === this.joyId) {
+        const dx = t.clientX - this.joyCenter.x
+        const dy = t.clientY - this.joyCenter.y
+        const R = 40
+        const len = Math.hypot(dx, dy)
+        const k = len > R ? R / len : 1
+        const cx = dx * k
+        const cy = dy * k
+        this.joy.set(cx / R, -cy / R)
+        this.moveJoyPad(this.joyCenter.x + cx, this.joyCenter.y + cy)
+      } else if (t.identifier === this.lookId) {
+        const dx = t.clientX - this.lastX
+        const dy = t.clientY - this.lastY
+        this.lastX = t.clientX
+        this.lastY = t.clientY
+        this.yaw -= dx * 0.005
+        this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.003, 0.1, 1.1)
+      }
+    }
+  }
+
+  private onTouchEnd = (e: TouchEvent) => {
+    for (const t of Array.from(e.changedTouches)) {
+      if (t.identifier === this.joyId) {
+        this.joyId = null
+        this.joy.set(0, 0)
+        this.resetJoyPad()
+      } else if (t.identifier === this.lookId) {
+        this.lookId = null
+      }
+    }
+  }
+
+  private moveJoyPad(x: number, y: number) {
+    const pad = document.getElementById('joystick')
+    if (pad) {
+      pad.style.display = 'block'
+      pad.style.left = `${this.joyCenter.x}px`
+      pad.style.top = `${this.joyCenter.y}px`
+    }
+    if (this.joyKnob) {
+      this.joyKnob.style.transform = `translate(${x - this.joyCenter.x}px, ${y - this.joyCenter.y}px)`
+    }
+  }
+
+  private resetJoyPad() {
+    const pad = document.getElementById('joystick')
+    if (pad) pad.style.display = 'none'
+    if (this.joyKnob) this.joyKnob.style.transform = 'translate(0px, 0px)'
+  }
+
+  private bindInput() {
+    window.addEventListener('keydown', this.onKeyDown)
+    window.addEventListener('keyup', this.onKeyUp)
+    window.addEventListener('mousedown', this.onMouseDown)
+    window.addEventListener('mouseup', this.onMouseUp)
+    window.addEventListener('mousemove', this.onMouseMove)
+    window.addEventListener('touchstart', this.onTouchStart, { passive: false })
+    window.addEventListener('touchmove', this.onTouchMove, { passive: false })
+    window.addEventListener('touchend', this.onTouchEnd)
+    window.addEventListener('touchcancel', this.onTouchEnd)
+  }
+
+  get position(): THREE.Vector3 {
+    return this.group.position
+  }
+
+  update(dt: number, camera: THREE.PerspectiveCamera, bound: number, obstacles: Obstacle[] = [], occluders: THREE.Object3D[] = []) {
+    const forward = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw))
+    const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw))
+
+    const move = new THREE.Vector3()
+    if (this.keys.has('KeyW')) move.add(forward)
+    if (this.keys.has('KeyS')) move.sub(forward)
+    if (this.keys.has('KeyA')) move.sub(right)
+    if (this.keys.has('KeyD')) move.add(right)
+    // 触屏摇杆叠加方向
+    move.addScaledVector(right, this.joy.x)
+    move.addScaledVector(forward, this.joy.y)
+
+    const moving = move.lengthSq() > 0
+    const running = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')
+    const speed = MOVE_SPEED * (running ? RUN_MULTIPLIER : 1)
+
+    if (moving) {
+      move.normalize().multiplyScalar(speed * dt)
+      this.group.position.add(move)
+      this.group.position.x = THREE.MathUtils.clamp(this.group.position.x, -bound, bound)
+      this.group.position.z = THREE.MathUtils.clamp(this.group.position.z, -bound, bound)
+      // 朝向平滑转向移动方向
+      const targetYaw = Math.atan2(move.x, move.z)
+      this.group.rotation.y = this.lerpAngle(this.group.rotation.y, targetYaw, 0.15)
+    }
+
+    this.resolveCollisions(obstacles)
+
+    // 跳跃物理：起跳后受重力回落，落到地形高度即停止
+    if (this.keys.has('Space') && this.onGround) {
+      this.vy = JUMP_SPEED
+      this.onGround = false
+    }
+    this.vy -= GRAVITY * dt
+    this.yOffset += this.vy * dt
+    const baseY = this.heightFn(this.group.position.x, this.group.position.z)
+    if (this.yOffset <= 0) {
+      this.yOffset = 0
+      this.vy = 0
+      this.onGround = true
+    }
+    this.group.position.y = baseY + FOOT_LIFT + this.yOffset
+
+    this.animateWalk(moving, running, dt)
+
+    if (this.firstPerson) {
+      // 第一人称：相机贴在头部高度，视线朝前方
+      const eye = this.group.position.clone()
+      eye.y += 2.1
+      camera.position.copy(eye)
+      camera.lookAt(eye.clone().add(forward))
+    } else {
+      // 第三人称跟随相机：位于角色身后（-forward），视线朝向角色前方
+      const offset = new THREE.Vector3(
+        -Math.sin(this.yaw) * Math.cos(this.pitch),
+        Math.sin(this.pitch),
+        -Math.cos(this.yaw) * Math.cos(this.pitch),
+      ).multiplyScalar(CAM_DISTANCE)
+      const desired = this.group.position.clone().add(offset)
+
+      // 遮挡避让：从眼部到目标机位做射线，中途被建筑/树/沙盘挡住时，拉近到遮挡点前
+      const eye = this.group.position.clone()
+      eye.y += 1.6
+      const rayDir = desired.clone().sub(eye)
+      const camDist = rayDir.length()
+      rayDir.normalize()
+      this.camRay.set(eye, rayDir)
+      this.camRay.far = camDist
+      const hits = this.camRay.intersectObjects(occluders, false)
+      let camPos = desired
+      if (hits.length > 0) {
+        camPos = eye.clone().addScaledVector(rayDir, Math.max(1.4, hits[0].distance - 0.6))
+      }
+      camera.position.lerp(camPos, 0.12)
+      // 视线看向角色前方落点，使角色沉到画面下方，中心准心与人物拉开距离
+      const ahead = this.group.position.clone().addScaledVector(forward, 4)
+      ahead.y = 1.2
+      camera.lookAt(ahead)
+    }
+
+    // 第一人称下隐藏自身部件与落点准心
+    const visible = !this.firstPerson
+    for (const p of this.parts) p.visible = visible
+    if (this.glbRoot) this.glbRoot.visible = visible
+    this.crosshair.visible = visible
+  }
+
+  /** 程序化走路动画：摆臂摆腿 + 躯干轻微起伏；静止时回正。GLB 静态模型无骨骼，不驱动四肢 */
+  private animateWalk(moving: boolean, running: boolean, dt: number) {
+    if (this.useGlb) {
+      this.walkPhase += dt * (running ? 11 : 7)
+      return
+    }
+    const swing = running ? 0.55 : 0.38
+    if (moving) {
+      this.walkPhase += dt * (running ? 11 : 7)
+      const s = Math.sin(this.walkPhase)
+      this.armL.rotation.x = s * swing
+      this.armR.rotation.x = -s * swing
+      this.legL.rotation.x = -s * swing
+      this.legR.rotation.x = s * swing
+      // 躯干上下起伏
+      this.torso.position.y = 1.18 + Math.abs(Math.cos(this.walkPhase)) * 0.05
+    } else {
+      // 回正到自然站立
+      const k = Math.min(1, dt * 10)
+      this.armL.rotation.x = THREE.MathUtils.lerp(this.armL.rotation.x, 0, k)
+      this.armR.rotation.x = THREE.MathUtils.lerp(this.armR.rotation.x, 0, k)
+      this.legL.rotation.x = THREE.MathUtils.lerp(this.legL.rotation.x, 0, k)
+      this.legR.rotation.x = THREE.MathUtils.lerp(this.legR.rotation.x, 0, k)
+      this.torso.position.y = THREE.MathUtils.lerp(this.torso.position.y, 1.18, k)
+    }
+  }
+
+  /** 切换第一 / 第三人称，返回当前是否为第一人称 */
+  toggleFirstPerson(): boolean {
+    this.firstPerson = !this.firstPerson
+    return this.firstPerson
+  }
+
+  /** 障碍推回：方块建筑按 AABB 推出，其余按圆形推出，避免穿模 */
+  private resolveCollisions(obstacles: Obstacle[]) {
+    const pos = this.group.position
+    for (const o of obstacles) {
+      if (o.halfW !== undefined && o.halfD !== undefined) {
+        // 近似 AABB：比较 x/z 两向穿透量，沿穿透更小的轴推出
+        const px = pos.x - o.x
+        const pz = pos.z - o.z
+        const overlapX = o.halfW + PLAYER_RADIUS - Math.abs(px)
+        const overlapZ = o.halfD + PLAYER_RADIUS - Math.abs(pz)
+        if (overlapX <= 0 || overlapZ <= 0) continue
+        if (overlapX < overlapZ) {
+          pos.x = o.x + (px >= 0 ? 1 : -1) * (o.halfW + PLAYER_RADIUS)
+        } else {
+          pos.z = o.z + (pz >= 0 ? 1 : -1) * (o.halfD + PLAYER_RADIUS)
+        }
+        continue
+      }
+      const dx = pos.x - o.x
+      const dz = pos.z - o.z
+      const min = o.radius + PLAYER_RADIUS
+      const d2 = dx * dx + dz * dz
+      if (d2 >= min * min) continue
+      if (d2 > 1e-6) {
+        const d = Math.sqrt(d2)
+        pos.x = o.x + (dx / d) * min
+        pos.z = o.z + (dz / d) * min
+      } else {
+        pos.x = o.x + min
+      }
+    }
+  }
+
+  private lerpAngle(a: number, b: number, t: number): number {
+    let diff = (b - a) % (Math.PI * 2)
+    if (diff > Math.PI) diff -= Math.PI * 2
+    if (diff < -Math.PI) diff += Math.PI * 2
+    return a + diff * t
+  }
+
+  dispose() {
+    window.removeEventListener('keydown', this.onKeyDown)
+    window.removeEventListener('keyup', this.onKeyUp)
+    window.removeEventListener('mousedown', this.onMouseDown)
+    window.removeEventListener('mouseup', this.onMouseUp)
+    window.removeEventListener('mousemove', this.onMouseMove)
+    window.removeEventListener('touchstart', this.onTouchStart)
+    window.removeEventListener('touchmove', this.onTouchMove)
+    window.removeEventListener('touchend', this.onTouchEnd)
+    window.removeEventListener('touchcancel', this.onTouchEnd)
+    if (this.glbRoot) {
+      this.glbRoot.traverse((o) => {
+        const mesh = o as THREE.Mesh
+        if (mesh.geometry) mesh.geometry.dispose()
+        const mat = mesh.material as THREE.Material | THREE.Material[] | undefined
+        if (Array.isArray(mat)) mat.forEach((m) => m.dispose())
+        else if (mat) mat.dispose()
+      })
+    }
+  }
+}

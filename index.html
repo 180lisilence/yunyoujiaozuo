@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%234ea1ff'/%3E%3Ccircle cx='16' cy='14' r='6' fill='%23fff'/%3E%3C/svg%3E" />
+    <title>云游焦作 1.0</title>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 100%; height: 100%; overflow: hidden; font-family: "Microsoft YaHei", sans-serif; background: #0e1726; color: #e8eef7; }
+      #app { width: 100%; height: 100%; position: relative; }
+      canvas { display: block; }
+
+      .screen { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 20; }
+      .hidden { display: none !important; }
+
+      /* 启动页 */
+      #screen-loading { background: linear-gradient(160deg, #0e1726, #1b2f4a); }
+      #screen-loading h1 { font-size: 40px; letter-spacing: 6px; margin-bottom: 18px; }
+      #screen-loading p { opacity: .7; margin-bottom: 26px; }
+      .bar { width: 260px; height: 10px; border-radius: 6px; background: #26384f; overflow: hidden; }
+      .bar > i { display: block; height: 100%; width: 0; background: #4ea1ff; transition: width .2s; }
+
+      /* 选角页 */
+      #screen-select { background: linear-gradient(160deg, #101c2e, #21395a); }
+      #screen-select h2 { font-size: 28px; margin-bottom: 8px; }
+      #screen-select .sub { opacity: .65; margin-bottom: 28px; }
+      .cards { display: flex; gap: 22px; flex-wrap: wrap; justify-content: center; }
+      .card { width: 190px; padding: 20px 16px; border-radius: 14px; background: #1c2c42; border: 2px solid transparent; cursor: pointer; transition: .15s; text-align: center; }
+      .card:hover { background: #243853; }
+      .card.active { border-color: #4ea1ff; background: #26405f; }
+      .card .avatar { width: 64px; height: 64px; border-radius: 50%; margin: 0 auto 12px; }
+      .card h3 { font-size: 18px; margin-bottom: 8px; }
+      .card p { font-size: 13px; opacity: .7; line-height: 1.6; }
+      .btn { margin-top: 30px; padding: 12px 34px; border: none; border-radius: 10px; background: #4ea1ff; color: #fff; font-size: 16px; cursor: pointer; }
+      .btn:disabled { opacity: .4; cursor: not-allowed; }
+
+      /* 游戏内 HUD */
+      #hud { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
+      #hud .top { position: absolute; top: 14px; left: 16px; font-size: 18px; letter-spacing: 2px; }
+      #hud .top small { display: block; font-size: 12px; opacity: .6; letter-spacing: 0; margin-top: 4px; }
+      #hud .actions { position: absolute; top: 14px; right: 16px; display: flex; gap: 10px; pointer-events: auto; }
+      #hud .actions button { padding: 8px 14px; border: none; border-radius: 8px; background: #1c2c42cc; color: #e8eef7; cursor: pointer; }
+      #spot-list { position: absolute; left: 16px; top: 70px; width: 210px; background: #142236cc; border-radius: 12px; padding: 12px; pointer-events: auto; }
+      #spot-list h4 { font-size: 14px; margin-bottom: 10px; }
+      #spot-list ul { list-style: none; }
+      #spot-list li { padding: 8px 10px; border-radius: 8px; font-size: 13px; cursor: pointer; margin-bottom: 6px; background: #1c2c42; }
+      #spot-list li.checked { border-left: 3px solid #52d98a; }
+      #spot-list li .tag { display: inline-block; font-size: 11px; opacity: .6; margin-left: 6px; }
+      #info-panel { position: absolute; right: 16px; bottom: 24px; width: 280px; background: #142236ee; border-radius: 14px; padding: 18px; pointer-events: auto; }
+      #info-panel h3 { margin-bottom: 8px; }
+      #info-panel img#info-img { width: 100%; height: 120px; object-fit: cover; border-radius: 10px; margin-bottom: 10px; display: none; }
+      #info-panel p { font-size: 13px; line-height: 1.7; opacity: .8; }
+      #info-panel .close { position: absolute; top: 10px; right: 12px; cursor: pointer; opacity: .7; }
+      #hint { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); font-size: 12px; opacity: .55; }
+
+      /* 景点子地图覆盖层 */
+      #submap { position: absolute; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: rgba(8, 14, 24, .82); backdrop-filter: blur(4px); }
+      .submap-card { width: 340px; max-width: 86vw; background: #1c2c42; border-radius: 18px; padding: 22px; position: relative; text-align: center; }
+      .submap-card img { width: 100%; height: 160px; object-fit: cover; border-radius: 12px; margin-bottom: 14px; }
+      .submap-card h2 { margin-bottom: 10px; }
+      .submap-card p { font-size: 13px; line-height: 1.7; opacity: .8; margin-bottom: 18px; text-align: left; }
+      .submap-card .close { position: absolute; top: 12px; right: 14px; cursor: pointer; opacity: .7; }
+
+      /* MC 风格屏幕中心十字准心 */
+      #crosshair { position: absolute; left: 50%; top: 50%; width: 24px; height: 24px; transform: translate(-50%, -50%); pointer-events: none; z-index: 11; }
+      #crosshair::before, #crosshair::after { content: ''; position: absolute; background: #fff; box-shadow: 0 0 2px rgba(0, 0, 0, .85); border-radius: 1px; }
+      #crosshair::before { left: 50%; top: 0; width: 2px; height: 100%; transform: translateX(-50%); }
+      #crosshair::after { top: 50%; left: 0; height: 2px; width: 100%; transform: translateY(-50%); }
+
+      /* 触屏虚拟摇杆 */
+      #joystick { position: absolute; width: 110px; height: 110px; margin: -55px 0 0 -55px; border: 2px solid rgba(255, 255, 255, .35); border-radius: 50%; background: rgba(255, 255, 255, .08); pointer-events: none; z-index: 12; }
+      #joy-knob { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(255, 255, 255, .55); }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <!-- WebGL 不可用降级提示 -->
+      <div id="screen-nogl" class="screen hidden">
+        <h2>当前浏览器无法启动三维场景</h2>
+        <p>请使用最新版 Chrome / Edge / Firefox 打开，并在浏览器设置中开启硬件加速。</p>
+      </div>
+
+      <!-- 启动页 -->
+      <div id="screen-loading" class="screen">
+        <h1>云游焦作 1.0</h1>
+        <p>正在加载三维场景资源…</p>
+        <div class="bar"><i id="loading-bar"></i></div>
+      </div>
+
+      <!-- 角色选择页 -->
+      <div id="screen-select" class="screen hidden">
+        <h2>选择你的人物</h2>
+        <p class="sub">无需登录，进入焦作三维地图开始游览</p>
+        <div id="card-list" class="cards"></div>
+        <button id="btn-enter" class="btn" disabled>进入焦作</button>
+      </div>
+
+      <!-- 游戏内 HUD（三维画布由 main.ts 挂载） -->
+      <div id="hud" class="hidden">
+        <div class="top">云游焦作 1.0<small id="hud-role"></small></div>
+        <div class="actions">
+          <button id="btn-view">切换俯瞰</button>
+          <button id="btn-camera">第一人称</button>
+          <button id="btn-time">正午</button>
+          <button id="btn-weather">晴天</button>
+          <button id="btn-back">返回选角</button>
+        </div>
+        <div id="spot-list"><h4>景点 / 沙盘</h4><ul id="spot-ul"></ul></div>
+        <div id="info-panel" class="hidden">
+          <span class="close" id="info-close">✕</span>
+          <img id="info-img" alt="" />
+          <h3 id="info-title"></h3>
+          <p id="info-desc"></p>
+        </div>
+        <div id="crosshair"></div>
+        <div id="joystick" style="display:none"><div id="joy-knob"></div></div>
+        <div id="hint">W/S 前后 · A/D 平移 · Shift 奔跑 · Space 跳跃 · V 切换视角 · T 时段 · N 天气 · 拖拽环绕 · ~ 隐藏鼠标 · 点击景点查看</div>
+      </div>
+
+      <!-- 景点子地图覆盖层：靠近地标触发进入 -->
+      <div id="submap" class="hidden">
+        <div class="submap-card">
+          <span class="close" id="submap-close">✕</span>
+          <img id="submap-img" alt="" />
+          <h2 id="submap-title"></h2>
+          <p id="submap-desc"></p>
+          <button id="submap-back" class="btn">返回主地图</button>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
