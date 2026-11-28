@@ -51,6 +51,11 @@ export class Player {
   /** 加载成功后的 GLB 模型根节点；未加载或失败时为 null，使用程序化占位 */
   private glbRoot: THREE.Object3D | null = null
   private useGlb = false
+  /** GLB 骨骼动画混合器；模型无骨骼动画时为 null，走程序化占位动画 */
+  private mixer: THREE.AnimationMixer | null = null
+  private clips: Record<string, THREE.AnimationClip> = {}
+  private currentAnim = ''
+  private currentAction: THREE.AnimationAction | null = null
 
   // 跳跃物理
   private vy = 0
@@ -97,7 +102,15 @@ export class Player {
         this.glbRoot = root
         this.group.add(root)
         this.useGlb = true
-        debugLog('[player] GLB loaded:', this.config.id)
+        // 骨骼动画：收集 idle/walk/run/jump 剪辑；无动画则 mixer 保持 null，走程序化降级
+        this.clips = {}
+        gltf.animations.forEach((clip) => {
+          this.clips[clip.name.toLowerCase()] = clip
+        })
+        if (Object.keys(this.clips).length > 0) {
+          this.mixer = new THREE.AnimationMixer(root)
+        }
+        debugLog('[player] GLB loaded:', this.config.id, 'animations:', gltf.animations.length)
       },
       undefined,
       () => {
@@ -404,7 +417,12 @@ export class Player {
     }
     this.group.position.y = baseY + FOOT_LIFT + this.yOffset
 
-    this.animateWalk(moving, running, dt)
+    const animState: 'idle' | 'walk' | 'run' | 'jump' = !this.onGround
+      ? 'jump'
+      : moving
+        ? running ? 'run' : 'walk'
+        : 'idle'
+    this.updateAnimation(animState, moving, running, dt)
 
     if (this.firstPerson) {
       // 第一人称：相机贴在头部高度，视线朝前方
@@ -448,30 +466,66 @@ export class Player {
     this.crosshair.visible = visible && !this.overviewHidden
   }
 
-  /** 程序化走路动画：摆臂摆腿 + 躯干轻微起伏；静止时回正。GLB 静态模型无骨骼，不驱动四肢 */
-  private animateWalk(moving: boolean, running: boolean, dt: number) {
-    if (this.useGlb) {
-      this.walkPhase += dt * (running ? 11 : 7)
+  /** 动画状态：idle 待机动画 / walk 步行 / run 奔跑 / jump 腾空 */
+  private updateAnimation(state: 'idle' | 'walk' | 'run' | 'jump', moving: boolean, running: boolean, dt: number) {
+    // 有骨骼动画剪辑：mixer 状态机 crossFade 切换，关闭根运动由角色控制器驱动位移
+    if (this.mixer) {
+      const name = this.clips[state] ? state : this.clips.idle ? 'idle' : state
+      const clip = this.clips[name]
+      if (clip && this.currentAnim !== name) {
+        const next = this.mixer.clipAction(clip)
+        if (this.currentAction) this.currentAction.fadeOut(0.18)
+        next.reset().fadeIn(0.18).play()
+        this.currentAction = next
+        this.currentAnim = name
+      }
+      this.mixer.update(dt)
       return
     }
-    const swing = running ? 0.55 : 0.38
-    if (moving) {
+    // 无骨骼：程序化占位四态动画；静态 GLB 则只做根节点上下起伏降级
+    if (this.useGlb) {
       this.walkPhase += dt * (running ? 11 : 7)
+      if (this.glbRoot) {
+        const bob = moving ? Math.abs(Math.sin(this.walkPhase)) * 0.06 : 0
+        this.glbRoot.position.y = bob
+      }
+      return
+    }
+    this.animatePlaceholder(state, moving, running, dt)
+  }
+
+  /** 程序化占位四态：摆臂摆腿 / 待机呼吸 / 腾空收腿；静止平滑回正 */
+  private animatePlaceholder(state: 'idle' | 'walk' | 'run' | 'jump', moving: boolean, running: boolean, dt: number) {
+    const k = Math.min(1, dt * 10)
+    if (state === 'jump') {
+      // 腾空：双腿微收前抬，双臂上抬外展
+      this.legL.rotation.x = THREE.MathUtils.lerp(this.legL.rotation.x, -0.5, k)
+      this.legR.rotation.x = THREE.MathUtils.lerp(this.legR.rotation.x, -0.35, k)
+      this.armL.rotation.x = THREE.MathUtils.lerp(this.armL.rotation.x, -0.9, k)
+      this.armR.rotation.x = THREE.MathUtils.lerp(this.armR.rotation.x, -0.9, k)
+      return
+    }
+    if (moving) {
+      const swing = running ? 0.55 : 0.38
+      const freq = running ? 11 : 7
+      this.walkPhase += dt * freq
       const s = Math.sin(this.walkPhase)
       this.armL.rotation.x = s * swing
       this.armR.rotation.x = -s * swing
       this.legL.rotation.x = -s * swing
       this.legR.rotation.x = s * swing
-      // 躯干上下起伏
       this.torso.position.y = 1.18 + Math.abs(Math.cos(this.walkPhase)) * 0.05
+      this.torso.rotation.x = running ? 0.12 : 0
     } else {
-      // 回正到自然站立
-      const k = Math.min(1, dt * 10)
+      // 待机：回正 + 轻微呼吸起伏
+      this.walkPhase += dt * 2
+      const breath = Math.sin(this.walkPhase) * 0.02
       this.armL.rotation.x = THREE.MathUtils.lerp(this.armL.rotation.x, 0, k)
       this.armR.rotation.x = THREE.MathUtils.lerp(this.armR.rotation.x, 0, k)
       this.legL.rotation.x = THREE.MathUtils.lerp(this.legL.rotation.x, 0, k)
       this.legR.rotation.x = THREE.MathUtils.lerp(this.legR.rotation.x, 0, k)
-      this.torso.position.y = THREE.MathUtils.lerp(this.torso.position.y, 1.18, k)
+      this.torso.position.y = THREE.MathUtils.lerp(this.torso.position.y, 1.18 + breath, k)
+      this.torso.rotation.x = THREE.MathUtils.lerp(this.torso.rotation.x, 0, k)
     }
   }
 
@@ -545,6 +599,12 @@ export class Player {
     window.removeEventListener('touchmove', this.onTouchMove)
     window.removeEventListener('touchend', this.onTouchEnd)
     window.removeEventListener('touchcancel', this.onTouchEnd)
+    if (this.mixer) {
+      this.mixer.stopAllAction()
+      this.mixer.uncacheRoot(this.glbRoot ?? this.group)
+      this.mixer = null
+      this.currentAction = null
+    }
     if (this.glbRoot) {
       this.glbRoot.traverse((o) => {
         const mesh = o as THREE.Mesh
