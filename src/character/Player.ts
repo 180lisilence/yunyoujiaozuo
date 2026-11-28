@@ -220,7 +220,7 @@ export class Player {
 
   private onKeyDown = (e: KeyboardEvent) => {
     this.keys.add(e.code)
-    if (e.code === 'Space') e.preventDefault()
+    if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault()
   }
   private onKeyUp = (e: KeyboardEvent) => this.keys.delete(e.code)
   private onMouseDown = (e: MouseEvent) => {
@@ -360,10 +360,14 @@ export class Player {
     const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw))
 
     const move = new THREE.Vector3()
-    if (this.keys.has('KeyW')) move.add(forward)
-    if (this.keys.has('KeyS')) move.sub(forward)
-    if (this.keys.has('KeyA')) move.sub(right)
-    if (this.keys.has('KeyD')) move.add(right)
+    const kUp = this.keys.has('KeyW') || this.keys.has('ArrowUp')
+    const kDown = this.keys.has('KeyS') || this.keys.has('ArrowDown')
+    const kLeft = this.keys.has('KeyA') || this.keys.has('ArrowLeft')
+    const kRight = this.keys.has('KeyD') || this.keys.has('ArrowRight')
+    if (kUp) move.add(forward)
+    if (kDown) move.sub(forward)
+    if (kLeft) move.sub(right)
+    if (kRight) move.add(right)
     // 触屏摇杆叠加方向
     move.addScaledVector(right, this.joy.x)
     move.addScaledVector(forward, this.joy.y)
