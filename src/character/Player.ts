@@ -427,7 +427,14 @@ export class Player {
       this.yaw = this.lerpAngle(this.yaw, this.group.rotation.y, 0.2)
     }
     const forward = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw))
-    const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw))
+    // 左右基准取相机视线方向：第三人称背拍时相机朝 +forward 看，
+    // 世界 +X 在屏幕上是“左”，直接用 (cos,-sin) 会导致左右镜像。
+    const camDir = new THREE.Vector3()
+    camera.getWorldDirection(camDir)
+    camDir.y = 0
+    const right = camDir.lengthSq() > 1e-6
+      ? new THREE.Vector3().crossVectors(camDir.normalize(), new THREE.Vector3(0, 1, 0)).normalize()
+      : new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw))
 
     const move = new THREE.Vector3()
     const kUp = this.keys.has('KeyW') || this.keys.has('ArrowUp')
