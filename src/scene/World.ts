@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { TilesRenderer } from '3d-tiles-renderer/three'
 import { SPOTS, type SpotConfig } from '../data/spots'
 import { modelUrl } from '../config/assets'
 import { grassTexture, roadTexture, wallTexture, waterTexture } from '../textures/TextureFactory'
@@ -11,8 +12,18 @@ const GROUND_SIZE = 220
 const BOUND = 100
 /** 演示用一昼夜时长（秒） */
 const DAY_LENGTH = 120
-/** 已提供精细 GLB 模型的点位 id；其余点位保留程序化占位 */
-const LANDMARK_GLBS = new Set(['filmcity', 'jiaozuostation', 'longyuanhu', 'fengshanzhen'])
+/** 已提供精细 GLB / 3D Tiles 的点位 id */
+const LANDMARK_GLBS = new Set([
+  'filmcity',
+  'jiaozuostation',
+  'longyuanhu',
+  'fengshanzhen',
+  'yuntaishan',
+  'qingtianhe',
+  'shennongshan',
+  'dashahe',
+  'city-sandtable',
+])
 
 export type WeatherKind = 'clear' | 'fog'
 
@@ -55,6 +66,13 @@ export class World {
   }[] = []
   /** 子地图三维占位场景；进入时隐藏主场景物件，退出后恢复 */
   private subGroup: THREE.Group | null = null
+  /** 子地图 3D Tiles 渲染器（斜视摄影/实景瓦片入口） */
+  private tilesRenderer: TilesRenderer | null = null
+  /** 3D Tiles 根组：支持左右拖动旋转查看 */
+  private tilesRoot: THREE.Group | null = null
+  private subDragId: number | null = null
+  private subDragX = 0
+  private subYawStart = 0
   private savedVisibility: [THREE.Object3D, boolean][] = []
   /** 地标 GLB 加载器与缓存（共享源场景，挂载时克隆） */
   private landmarkLoader = new GLTFLoader()
@@ -79,6 +97,7 @@ export class World {
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
     container.appendChild(this.renderer.domElement)
+    this.bindSubmapDrag()
 
     this.labelRenderer = new CSS2DRenderer()
     this.labelRenderer.setSize(container.clientWidth, container.clientHeight)
@@ -676,14 +695,16 @@ export class World {
     this.camera.lookAt(0, 0, 0)
   }
 
-  /* ---------- 子地图三维占位场景 ---------- */
-  /** 进入子地图：隐藏主场景物件，搭建独立占位三维场景并切到子场景机位 */
+  /* ---------- 子地图三维场景（3D Tiles） ---------- */
+  /** 进入子地图：隐藏主场景物件，搭建 3D Tiles 子场景并切到子场景机位 */
   showSubMap(spot: SpotConfig) {
     this.hideMainWorld()
     this.subGroup = this.buildSubMap(spot)
     this.scene.add(this.subGroup)
-    this.camera.position.set(0, 5, 13)
-    this.camera.lookAt(0, 2, 0)
+    this.mountTiles(spot, this.subGroup)
+    // 机位偏左取景，给右侧信息卡留出画面
+    this.camera.position.set(3, 7, 17)
+    this.camera.lookAt(0, 2.2, 0)
   }
 
   /** 退出子地图：拆除占位场景并恢复主场景可见性 */
@@ -698,6 +719,10 @@ export class World {
   }
 
   hideSubMap() {
+    this.tilesRenderer?.dispose()
+    this.tilesRenderer = null
+    this.tilesRoot = null
+    this.subDragId = null
     if (this.subGroup) {
       this.scene.remove(this.subGroup)
       this.subGroup.traverse((o) => {
@@ -737,7 +762,7 @@ export class World {
   private buildSubMap(spot: SpotConfig): THREE.Group {
     const g = new THREE.Group()
     const ground = new THREE.Mesh(
-      new THREE.CircleGeometry(13, 36),
+      new THREE.CircleGeometry(19, 40),
       new THREE.MeshStandardMaterial({ color: 0x3d5a44, roughness: 1 }),
     )
     ground.rotation.x = -Math.PI / 2
@@ -746,38 +771,93 @@ export class World {
 
     this.addSubMapLandmark(g, spot)
 
-    // 实景图展示牌
+    // 实景图展示牌：3D Tiles 加载成功后隐藏，作为无瓦片时的回退
     if (spot.image) {
+      const board = new THREE.Group()
+      board.userData.isFallbackVisual = true
+      board.position.set(-10.5, 0, 1.5)
+      board.rotation.y = 0.55
       const tex = new THREE.TextureLoader().load(spot.image)
       const frame = new THREE.Mesh(
         new THREE.BoxGeometry(6.4, 3.9, 0.15),
         new THREE.MeshStandardMaterial({ color: 0x2a3242, roughness: 0.8 }),
       )
-      frame.position.set(0, 3.2, 5)
+      frame.position.set(0, 3.2, 0)
       const pic = new THREE.Mesh(
         new THREE.PlaneGeometry(6, 3.5),
         new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7 }),
       )
-      pic.position.set(0, 3.2, 5.09)
+      pic.position.set(0, 3.2, 0.09)
       const legMat = new THREE.MeshStandardMaterial({ color: 0x556274 })
       const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 2.4, 6), legMat)
-      legL.position.set(-2.6, 1.2, 5)
+      legL.position.set(-2.6, 1.2, 0)
       const legR = legL.clone()
       legR.position.x = 2.6
-      g.add(frame, pic, legL, legR)
+      board.add(frame, pic, legL, legR)
+      g.add(board)
     }
 
     const label = this.makeLabelSprite(spot.name, 16)
-    label.position.set(0, 6.2, 0)
+    label.position.set(0, 9.2, 0)
     g.add(label)
 
     return g
+  }
+
+  /** 子地图拖动旋转：仅在 3D Tiles 场景激活时生效 */
+  private bindSubmapDrag() {
+    const el = this.renderer.domElement
+    el.addEventListener('pointerdown', (e) => {
+      if (!this.tilesRoot || e.button !== 0) return
+      this.subDragId = e.pointerId
+      this.subDragX = e.clientX
+      this.subYawStart = this.tilesRoot.rotation.y
+    })
+    el.addEventListener('pointermove', (e) => {
+      if (!this.tilesRoot || this.subDragId !== e.pointerId) return
+      this.tilesRoot.rotation.y = this.subYawStart + (e.clientX - this.subDragX) * 0.008
+    })
+    const end = (e: PointerEvent) => {
+      if (this.subDragId === e.pointerId) this.subDragId = null
+    }
+    el.addEventListener('pointerup', end)
+    el.addEventListener('pointercancel', end)
+  }
+
+  /** 加载点位 3D Tiles；成功后隐藏程序化占位与展示牌，失败保留回退 */
+  private mountTiles(spot: SpotConfig, group: THREE.Group) {
+    try {
+      const tiles = new TilesRenderer(`/tiles/${spot.id}/tileset.json`)
+      this.tilesRenderer = tiles
+      // 外层 yaw 组负责交互旋转，避免与 TilesRenderer 自身矩阵更新冲突
+      const yaw = new THREE.Group()
+      yaw.add(tiles.group)
+      yaw.rotation.y = -0.35
+      this.tilesRoot = yaw
+      tiles.setCamera(this.camera)
+      tiles.setResolutionFromRenderer(this.camera, this.renderer)
+      group.add(yaw)
+      let revealed = false
+      tiles.addEventListener('load-model', () => {
+        if (revealed) return
+        revealed = true
+        group.traverse((o) => {
+          if (o.userData.isFallbackVisual) o.visible = false
+        })
+      })
+      tiles.addEventListener('load-error', (e: { error?: Error }) => {
+        console.warn('[tiles] load-error', spot.id, e?.error?.message ?? '')
+      })
+    } catch (err) {
+      console.warn('[tiles] init failed, fallback to placeholder:', spot.id, err)
+    }
   }
 
   /** 子地图中心占位地标：按点位类别分别用山体 / 湖面 / 牌坊 / 微缩体块群表达 */
   private addSubMapLandmark(g: THREE.Group, spot: SpotConfig) {
     const ph = new THREE.Group()
     ph.userData.isPlaceholder = true
+    ph.userData.isFallbackVisual = true
     g.add(ph)
     const cat = spot.category
     if (cat === '山水景区') {
@@ -836,6 +916,8 @@ export class World {
     if (this.autoCycle) this.timeOfDay = (this.timeOfDay + dt / DAY_LENGTH) % 1
     this.applyEnvironment()
     this.updatePedestrians(dt)
+    // 子地图 3D Tiles：按当前相机计算瓦片 LOD 与加载
+    this.tilesRenderer?.update()
 
     // 水面：纹理漂移 + 顶点正弦起伏，呈现流动波纹
     this.waterTime += dt

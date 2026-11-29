@@ -278,6 +278,7 @@ function enterSubMap(spot: SpotConfig) {
     img.style.display = 'none'
   }
   $('submap').classList.remove('hidden')
+  document.body.classList.add('submap-open')
 }
 
 function exitSubMap() {
@@ -286,6 +287,7 @@ function exitSubMap() {
   audio.resumeBgm()
   // 把玩家放到点位外侧，避免返回瞬间又落进触发半径
   const [x, z] = subSpot.position
+  const exitedId = subSpot.id
   const dx = player.group.position.x - x
   const dz = player.group.position.z - z
   const len = Math.hypot(dx, dz) || 1
@@ -293,8 +295,10 @@ function exitSubMap() {
   player.group.position.x = x + (dx / len) * back
   player.group.position.z = z + (dz / len) * back
   subSpot = null
-  enteredId = null
+  // 退出后先锁住该点位，等玩家真正走出触发半径再解锁，避免原地立刻重新进入
+  enteredId = exitedId
   $('submap').classList.add('hidden')
+  document.body.classList.remove('submap-open')
 }
 
 /** 漫游中检测玩家是否靠近可进入景点 */
@@ -307,7 +311,9 @@ function checkNearSpot() {
     const [x, z] = spot.position
     const dx = px - x
     const dz = pz - z
-    if (dx * dx + dz * dz < TRIGGER_RADIUS * TRIGGER_RADIUS) {
+    // 沙盘体量大、碰撞外沿远，触发半径单独放宽
+    const radius = spot.type === 'sandtable' ? 18 : TRIGGER_RADIUS
+    if (dx * dx + dz * dz < radius * radius) {
       if (enteredId !== spot.id) enterSubMap(spot)
       return
     }

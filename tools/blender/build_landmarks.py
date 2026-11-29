@@ -205,11 +205,173 @@ def build_needle():
     tip.data.materials.append(steel)
 
 
+def cone(name, loc, radius, depth, mat, verts=8, squash=(1, 1)):
+    """通用圆锥体，用于山体。"""
+    bpy.ops.mesh.primitive_cone_add(
+        vertices=verts, radius1=radius, radius2=0.0, depth=depth, location=loc
+    )
+    o = bpy.context.active_object
+    o.name = name
+    o.scale.x = squash[0]
+    o.scale.y = squash[1]
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    o.data.materials.append(mat)
+    return o
+
+
+# ---------------- 云台山 ----------------
+def build_yuntaishan():
+    rock = make_mat("rock", "8b6a52", rough=0.95)
+    rock2 = make_mat("rock2", "a07a5c", rough=0.95)
+    green = make_mat("hillgreen", "4f7a46", rough=1)
+    water = make_mat("water", "5fb6dd", rough=0.25, metallic=0.1)
+    foam = make_mat("foam", "e6f6ff", rough=0.5)
+    stone = make_mat("stone", "b7b0a2", rough=0.9)
+    deck = make_mat("deck", "6b5a48", rough=0.9)
+
+    # 主峰 + 两侧次峰（长轴沿 X）
+    cone("peak_main", (0.0, 0.4, 3.6), 2.6, 7.2, rock2, verts=9, squash=(1.15, 0.85))
+    cone("peak_west", (-3.2, -0.3, 2.4), 2.0, 4.8, rock, verts=8, squash=(1.2, 0.8))
+    cone("peak_east", (3.4, -0.6, 2.0), 1.7, 4.0, green, verts=8, squash=(1.1, 0.85))
+    # 山脚绿坡
+    cone("slope_front", (-1.2, -2.2, 1.0), 2.2, 2.0, green, verts=9, squash=(1.6, 0.7))
+    # 断崖红岩层
+    box("cliff_band", (0.0, 0.2, 2.1), (4.6, 2.4, 0.35), rock)
+    # 瀑布（主峰前壁）+ 落水潭
+    box("fall", (0.6, -1.45, 2.6), (0.9, 0.08, 3.4), foam)
+    cyl("pool", (0.6, -2.4, 0.1), 1.5, 1.5, 0.2, water, verts=16)
+    # 观景木栈道与栏杆
+    box("boardwalk", (-2.0, -3.1, 0.45), (4.4, 1.0, 0.15), deck)
+    for i, x in enumerate((-3.8, -2.9, -2.0, -1.1, -0.2)):
+        cyl(f"rail_{i}", (x, -3.55, 0.85), 0.06, 0.06, 0.8, deck, verts=6)
+    box("rail_top", (-2.0, -3.55, 1.25), (4.2, 0.08, 0.08), deck)
+    # 山门石柱
+    for side, x in (("L", -2.4), ("R", 2.4)):
+        box(f"gate_pillar_{side}", (x, -4.4, 1.2), (0.45, 0.45, 2.4), stone)
+    box("gate_lintel", (0, -4.4, 2.35), (5.4, 0.5, 0.35), stone)
+
+
+# ---------------- 青天河 ----------------
+def build_qingtianhe():
+    water = make_mat("water", "4fa9c9", rough=0.2, metallic=0.15)
+    rock = make_mat("rock", "7f6a50", rough=0.95)
+    green = make_mat("green", "527a4a", rough=1)
+    boat = make_mat("boat", "d9d2c0", rough=0.7)
+    wood = make_mat("wood", "8a6a48", rough=0.9)
+
+    # 河道（沿 X 方向延伸）
+    box("river", (0, 0, 0.15), (14.0, 3.2, 0.3), water)
+    # 两岸山体（长条锥体，沿 X 排布）
+    for side, y in (("N", 3.4), ("S", -3.4)):
+        for i, x in enumerate((-4.6, -1.6, 1.4, 4.4)):
+            cone(f"ridge_{side}_{i}", (x, y, 1.9 + (i % 2) * 0.5), 1.7, 4.2, rock if i % 2 == 0 else green, verts=7, squash=(1.25, 0.9))
+    # 码头与游船
+    box("pier_deck", (0.0, -1.75, 0.55), (2.2, 1.2, 0.2), wood)
+    cyl("pier_post", (0.0, -2.3, 0.4), 0.1, 0.1, 0.8, wood, verts=6)
+    box("boat_hull", (2.9, 0.25, 0.45), (2.0, 0.9, 0.4), boat)
+    box("boat_cabin", (2.9, 0.25, 0.95), (1.0, 0.7, 0.6), boat)
+    # 峡谷入口石门
+    for side, x in (("L", -6.4), ("R", 6.4)):
+        box(f"gate_{side}", (x, 0, 1.5), (0.6, 0.6, 3.0), rock)
+
+
+# ---------------- 神农山 ----------------
+def build_shennongshan():
+    rock = make_mat("rock", "8d6f55", rough=0.95)
+    green = make_mat("green", "4d7544", rough=1)
+    stone = make_mat("stone", "b9b3a4", rough=0.9)
+    red = make_mat("red", "9c4b3c", rough=0.85)
+
+    # 三座尖峰（中峰最高）
+    cone("peak_main", (0.0, 0.0, 4.0), 1.9, 8.0, rock, verts=8, squash=(1.0, 0.95))
+    cone("peak_a", (-3.0, -0.8, 2.4), 1.5, 4.8, green, verts=7, squash=(1.1, 0.9))
+    cone("peak_b", (3.1, -0.5, 2.1), 1.4, 4.2, rock, verts=7, squash=(1.0, 0.95))
+    # 山顶小亭（神农祭天坛）
+    box("terrace", (0.0, 0.0, 7.1), (1.6, 1.6, 0.4), stone)
+    for i, (x, y) in enumerate(((-0.6, -0.6), (0.6, -0.6), (-0.6, 0.6), (0.6, 0.6))):
+        cyl(f"pav_col_{i}", (x, y, 7.9), 0.09, 0.09, 1.2, red, verts=6)
+    hip_roof("pav_roof", (0.0, 0.0, 8.65), 1.3, 0.7, red)
+    # 登山步道（折线）
+    for i, (x, y, z) in enumerate(((-2.4, -1.6, 0.5), (-1.6, -1.9, 1.2), (-0.8, -1.7, 1.9), (0.0, -1.2, 2.6))):
+        box(f"path_{i}", (x, y, z), (1.2, 0.5, 0.25), stone)
+    # 山脚牌坊
+    for side, x in (("L", -1.8), ("R", 1.8)):
+        box(f"gate_{side}", (x, -3.6, 1.3), (0.35, 0.35, 2.6), red)
+    box("gate_beam", (0, -3.6, 2.5), (4.0, 0.4, 0.3), red)
+
+
+# ---------------- 大沙河生态长廊 ----------------
+def build_dashahe():
+    grass = make_mat("grass", "5d8a4e", rough=1)
+    path = make_mat("path", "c9b892", rough=0.9)
+    water = make_mat("water", "58b0cf", rough=0.2, metallic=0.1)
+    bridge = make_mat("bridge", "d8d2c4", rough=0.7)
+    trunk = make_mat("trunk", "6b4f36", rough=0.9)
+    leaf = make_mat("leaf", "3f6b3a", rough=1)
+
+    # 河带（横向贯穿）
+    box("river", (0, 0, 0.12), (14.0, 2.6, 0.24), water)
+    # 两岸绿地与步道
+    for side, y in (("N", 2.6), ("S", -2.6)):
+        box(f"bank_{side}", (0, y, 0.18), (14.0, 2.2, 0.36), grass)
+        box(f"trail_{side}", (0, y, 0.4), (13.2, 0.7, 0.08), path)
+        for i, x in enumerate((-5.6, -3.4, -1.2, 1.0, 3.2, 5.4)):
+            cyl(f"tree_trunk_{side}_{i}", (x, y + 0.9, 0.8), 0.09, 0.09, 1.2, trunk, verts=6)
+            sph(f"tree_leaf_{side}_{i}", (x, y + 0.9, 1.6), 0.55, leaf, seg=8, ring=6)
+    # 两座桥
+    for i, x in enumerate((-2.6, 2.8)):
+        box(f"bridge_deck_{i}", (x, 0, 0.75), (0.7, 5.6, 0.18), bridge)
+        for j, y in enumerate((-2.2, 0.0, 2.2)):
+            cyl(f"bridge_pier_{i}_{j}", (x, y, 0.35), 0.12, 0.12, 0.7, bridge, verts=6)
+
+
+# ---------------- 城市全景沙盘 ----------------
+def build_sandtable():
+    base = make_mat("base", "2c3746", rough=0.8)
+    lawn = make_mat("lawn", "5d8a4e", rough=1)
+    road = make_mat("road", "4a4f57", rough=0.9)
+    water = make_mat("water", "4fa9c9", rough=0.2, metallic=0.15)
+    b1 = make_mat("b1", "9aa7b8", rough=0.8)
+    b2 = make_mat("b2", "d8dde3", rough=0.8)
+    b3 = make_mat("b3", "c9a878", rough=0.85)
+    tower = make_mat("tower", "8fa3bd", rough=0.5, metallic=0.35)
+
+    # 沙盘底座
+    box("plinth", (0, 0, 0.2), (12.0, 8.0, 0.4), base)
+    # 草地底盘
+    box("lawn", (0, 0, 0.45), (11.2, 7.2, 0.1), lawn)
+    # 主干路十字
+    box("road_ns", (0, 0, 0.52), (1.2, 7.2, 0.06), road)
+    box("road_ew", (0, 0.2, 0.52), (11.2, 1.2, 0.06), road)
+    # 河道（东北角斜带）
+    box("river", (2.4, -2.4, 0.5), (6.0, 1.2, 0.1), water)
+    # 四个片区建筑群：低层、中高层、商业、站点
+    blocks = [
+        (-3.6, 2.6, b1), (-1.6, 2.6, b2), (1.8, 2.8, b3), (4.2, 2.6, b1),
+        (-3.8, 0.8, b2), (3.8, 0.2, b2), (-3.4, -1.8, b3), (1.0, -1.7, b1),
+        (4.4, -2.0, b2), (-1.4, -3.0, b1),
+    ]
+    for i, (x, y, mat) in enumerate(blocks):
+        h = 0.9 + (i % 4) * 0.35
+        box(f"block_{i}", (x, y, 0.5 + h / 2), (1.0, 1.0, h), mat)
+    # 中央电视塔（复用龙源湖造型的简化版）
+    cyl("tv_shaft", (0.4, 0.2, 2.2), 0.3, 0.22, 3.4, tower, verts=10)
+    sph("tv_cabin", (0.4, 0.2, 4.0), 0.42, water)
+    # 站点：小站房 + 轨道
+    box("station", (-4.6, -3.2, 0.9), (1.6, 0.9, 0.9), b2)
+    box("rail", (-4.6, -2.4, 0.5), (3.2, 0.25, 0.1), road)
+
+
 BUILDERS = {
     "filmcity": build_filmcity,
     "jiaozuostation": build_station,
     "longyuanhu": build_tvtower,
     "fengshanzhen": build_needle,
+    "yuntaishan": build_yuntaishan,
+    "qingtianhe": build_qingtianhe,
+    "shennongshan": build_shennongshan,
+    "dashahe": build_dashahe,
+    "city-sandtable": build_sandtable,
 }
 
 

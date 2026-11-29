@@ -59,13 +59,27 @@
       #info-panel .close { position: absolute; top: 10px; right: 12px; cursor: pointer; opacity: .7; }
       #hint { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); font-size: 12px; opacity: .55; }
 
-      /* 景点子地图覆盖层 */
-      #submap { position: absolute; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: rgba(8, 14, 24, .82); backdrop-filter: blur(4px); }
-      .submap-card { width: 340px; max-width: 86vw; background: #1c2c42; border-radius: 18px; padding: 22px; position: relative; text-align: center; }
-      .submap-card img { width: 100%; height: 160px; object-fit: cover; border-radius: 12px; margin-bottom: 14px; }
-      .submap-card h2 { margin-bottom: 10px; }
-      .submap-card p { font-size: 13px; line-height: 1.7; opacity: .8; margin-bottom: 18px; text-align: left; }
-      .submap-card .close { position: absolute; top: 12px; right: 14px; cursor: pointer; opacity: .7; }
+      /* 景点子地图覆盖层：3D 场景可见，信息卡改为右侧浮层 */
+      #submap { position: absolute; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: flex-end; background: none; pointer-events: none; padding: 16px; }
+      .submap-card { width: 300px; max-width: 40vw; max-height: calc(100% - 24px); overflow-y: auto; background: rgba(18, 30, 46, .9); backdrop-filter: blur(8px); border-radius: 16px; padding: 16px; position: relative; text-align: left; pointer-events: auto; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+      .submap-card img { width: 100%; height: 118px; object-fit: cover; border-radius: 10px; margin-bottom: 10px; }
+      .submap-card h2 { margin-bottom: 8px; font-size: 20px; }
+      .submap-card p { font-size: 13px; line-height: 1.65; opacity: .82; margin-bottom: 12px; }
+      .submap-card .submap-hint { font-size: 12px; opacity: .55; margin-bottom: 12px; }
+      .submap-card .close { position: absolute; top: 10px; right: 12px; cursor: pointer; opacity: .7; z-index: 2; background: rgba(0,0,0,.35); width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+      @media (max-width: 900px) {
+        #submap { align-items: flex-end; justify-content: center; padding: 8px; }
+        .submap-card { width: 100%; max-width: none; max-height: 46%; padding: 12px 14px; border-radius: 14px; }
+        .submap-card img { height: 84px; }
+        .submap-card h2 { font-size: 17px; }
+        .submap-card p { font-size: 12px; margin-bottom: 8px; }
+      }
+      /* 子地图模式下隐藏漫游 HUD，避免准心/摇杆/跳跃键压住 3D 场景 */
+      body.submap-open #crosshair,
+      body.submap-open #joystick,
+      body.submap-open #btn-jump,
+      body.submap-open #hint,
+      body.submap-open #spot-list { display: none !important; }
 
       /* MC 风格屏幕中心十字准心 */
       #crosshair { position: absolute; left: 50%; top: 50%; width: 24px; height: 24px; transform: translate(-50%, -50%); pointer-events: none; z-index: 11; }
@@ -215,6 +229,7 @@
           <img id="submap-img" alt="" />
           <h2 id="submap-title"></h2>
           <p id="submap-desc"></p>
+          <p class="submap-hint">左右拖动画面可旋转查看 3D 景点</p>
           <button id="submap-back" class="btn">返回主地图</button>
         </div>
       </div>
