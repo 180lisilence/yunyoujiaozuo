@@ -286,22 +286,32 @@ def build_actions(arm):
 
 # ---------- 角色装配 ----------
 def build_hand(side, sx, bone, arm, skin):
-    """手掌 + 四指 + 拇指（整只手掌按 arm 骨刚性绑定）。"""
+    """手掌 + 四指（两节 + 指节）+ 拇指（整只手掌按 arm 骨刚性绑定）。"""
     px = sx * 1.045
     palm = rbox(f"palm{side}", (px, 0.006, 1.152), (0.076, 0.054, 0.098), skin,
                 bevel=0.024, subsurf=1)
     attach(palm, arm, bone)
+    d = 1 if sx > 0 else -1
     for i, fx in enumerate((-0.026, -0.009, 0.009, 0.026)):
-        finger = cyl(f"finger{side}{i}", (px + fx * (1 if sx > 0 else -1), 0.012, 1.070),
-                     0.0110, 0.058, skin, verts=8)
-        attach(finger, arm, bone)
-        tip = sphere(f"fingertip{side}{i}", (px + fx * (1 if sx > 0 else -1), 0.012, 1.042),
-                     0.0102, skin, segments=10, rings=8)
+        x = px + fx * d
+        prox = cyl(f"finger{side}{i}a", (x, 0.012, 1.098), 0.0108, 0.034, skin, verts=8)
+        attach(prox, arm, bone)
+        knuckle = sphere(f"knuckle{side}{i}", (x, 0.014, 1.079), 0.0112, skin,
+                         segments=10, rings=8)
+        attach(knuckle, arm, bone)
+        dist = cyl(f"finger{side}{i}b", (x, 0.017, 1.050), 0.0100, 0.030, skin, verts=8,
+                   rot=(math.radians(10 * d), 0, 0))
+        attach(dist, arm, bone)
+        tip = sphere(f"fingertip{side}{i}", (x, 0.020, 1.034), 0.0100, skin,
+                     segments=10, rings=8)
         attach(tip, arm, bone)
-    thumb = cyl(f"thumb{side}", (px - 0.045 * (1 if sx > 0 else -1), 0.026, 1.140),
-                0.0115, 0.056, skin, verts=8,
-                rot=(math.radians(18), 0, math.radians(-26 if sx > 0 else 26)))
+    thumb = cyl(f"thumb{side}", (px - 0.045 * d, 0.026, 1.140),
+                0.0115, 0.048, skin, verts=8,
+                rot=(math.radians(18), 0, math.radians(-26 * d)))
     attach(thumb, arm, bone)
+    thumb_tip = sphere(f"thumbTip{side}", (px - 0.055 * d, 0.034, 1.118), 0.0118, skin,
+                       segments=10, rings=8)
+    attach(thumb_tip, arm, bone)
 
 
 def build(a):
@@ -326,18 +336,18 @@ def build(a):
     arm = build_armature()
 
     # ---- 躯干（外套） ----
-    bulge = 1.06 if a.role == "student" else 1.0
+    bulge = 1.03 if a.role == "student" else 1.0
     torso = loft("torso", [
-        (1.05, 0.288 * bulge, 0.164 * bulge, 0.0),
-        (1.12, 0.292 * bulge, 0.168 * bulge, 0.0),
-        (1.34, 0.268 * bulge, 0.158 * bulge, 0.004),
-        (1.52, 0.286 * bulge, 0.170 * bulge, 0.008),
-        (1.63, 0.300 * bulge, 0.176 * bulge, 0.010),
-        (1.72, 0.292 * bulge, 0.172 * bulge, 0.008),
-        (1.78, 0.258 * bulge, 0.158 * bulge, 0.006),
-        (1.825, 0.190 * bulge, 0.132 * bulge, 0.002),
-        (1.865, 0.110, 0.100, 0.0),
-        (1.895, 0.078, 0.078, 0.0),
+        (1.05, 0.228 * bulge, 0.148 * bulge, 0.0),
+        (1.12, 0.232 * bulge, 0.150 * bulge, 0.0),
+        (1.34, 0.218 * bulge, 0.144 * bulge, 0.004),
+        (1.52, 0.228 * bulge, 0.150 * bulge, 0.008),
+        (1.63, 0.238 * bulge, 0.156 * bulge, 0.010),
+        (1.72, 0.228 * bulge, 0.150 * bulge, 0.008),
+        (1.78, 0.204 * bulge, 0.138 * bulge, 0.006),
+        (1.825, 0.162 * bulge, 0.118 * bulge, 0.002),
+        (1.865, 0.102, 0.094, 0.0),
+        (1.895, 0.074, 0.074, 0.0),
     ], cloth)
     attach(torso, arm, "spine")
 
@@ -345,38 +355,38 @@ def build(a):
     attach(neck, arm, "head")
 
     # 下摆收口（罗纹边 + 褶皱条）
-    hem = torus("hem", (0, 0.004, 1.06), 0.286 * bulge, 0.020, cloth, yscale=0.58)
+    hem = torus("hem", (0, 0.004, 1.060), 0.214 * bulge, 0.013, cloth, yscale=0.66)
     attach(hem, arm, "spine")
-    for i, hz in enumerate((1.074, 1.088)):
-        rib = torus(f"hemRib{i}", (0, 0.004, hz), 0.283 * bulge, 0.0075, cloth, yscale=0.58)
+    for i, hz in enumerate((1.076, 1.090)):
+        rib = torus(f"hemRib{i}", (0, 0.004, hz), 0.212 * bulge, 0.0060, cloth, yscale=0.66)
         attach(rib, arm, "spine")
 
-    # 胯部（把躯干与腿连起来）
+    # 胯部：只做薄座垫，避免整块“裙摆”把双腿糊成一片
     pelvis = loft("pelvis", [
-        (1.19, 0.250, 0.158, 0.0),
-        (1.10, 0.258, 0.160, 0.0),
-        (0.99, 0.235, 0.150, 0.0),
-        (0.93, 0.205, 0.135, 0.0),
+        (1.185, 0.198, 0.140, 0.0),
+        (1.120, 0.204, 0.142, 0.0),
+        (1.050, 0.186, 0.132, 0.0),
+        (0.995, 0.150, 0.112, 0.0),
     ], lower)
     attach(pelvis, arm, "hips")
 
+    # 胯部交给左右大腿筒体交叠覆盖，不再单独做“裙摆”块
     # ---- 手臂：袖子一体 + 手 ----
     for side, sx, bone in (("L", -0.310, "armL"), ("R", 0.310, "armR")):
-        cap = sphere(f"shoulder{side}", (sx * 0.92, 0.0, 1.715), 0.104, cloth,
-                     yscale=0.96, zscale=0.94, segments=20, rings=14)
-        attach(cap, arm, bone)
         sleeve = loft(f"sleeve{side}", [
-            (1.72, 0.086, 0.086, 0.0, sx * 0.95),
-            (1.62, 0.100, 0.100, 0.0, sx),
-            (1.46, 0.086, 0.086, 0.0, sx * 1.01),
-            (1.30, 0.070, 0.070, 0.0, sx * 1.02),
-            (1.24, 0.064, 0.064, 0.0, sx * 1.03),
+            (1.800, 0.052, 0.052, 0.0, sx * 0.86),
+            (1.750, 0.072, 0.072, 0.0, sx * 0.90),
+            (1.700, 0.088, 0.088, 0.0, sx * 0.95),
+            (1.620, 0.097, 0.097, 0.0, sx * 0.99),
+            (1.460, 0.086, 0.086, 0.0, sx * 1.00),
+            (1.300, 0.072, 0.072, 0.0, sx * 1.01),
+            (1.240, 0.064, 0.064, 0.0, sx * 1.02),
         ], cloth)
         attach(sleeve, arm, bone)
-        pit = sphere(f"pit{side}", (sx * 0.80, 0.0, 1.50), 0.092, cloth,
-                     yscale=0.92, zscale=1.6, segments=18, rings=12)
-        attach(pit, arm, bone)
-        cuff = torus(f"cuff{side}", (sx * 1.03, 0, 1.245), 0.068, 0.013, cloth, yscale=1.0)
+        shoulder = sphere(f"shoulderCap{side}", (sx * 0.86, 0.0, 1.796), 0.056, cloth,
+                          zscale=0.92, segments=16, rings=12)
+        attach(shoulder, arm, bone)
+        cuff = torus(f"cuff{side}", (sx * 1.02, 0, 1.245), 0.068, 0.013, cloth, yscale=1.0)
         attach(cuff, arm, bone)
         hand = build_hand(side, sx, bone, arm, skin)
 
@@ -384,11 +394,11 @@ def build(a):
     for side, sx, bone in (("L", -0.115, "legL"), ("R", 0.115, "legR")):
         if a.role == "traveler":
             pant = loft(f"pant{side}", [
-                (1.14, 0.132, 0.132, 0.0),
-                (0.92, 0.126, 0.128, 0.0),
-                (0.63, 0.106, 0.110, 0.0),
-                (0.42, 0.100, 0.102, 0.0),
-                (0.26, 0.092, 0.093, 0.0),
+                (1.16, 0.126, 0.126, 0.0),
+                (0.92, 0.120, 0.122, 0.0),
+                (0.63, 0.104, 0.108, 0.0),
+                (0.42, 0.098, 0.100, 0.0),
+                (0.26, 0.090, 0.092, 0.0),
             ], lower, xoff=sx)
             attach(pant, arm, bone)
             # 高帮登山靴：外底 / 靴筒 / 靴口 / 鞋带
@@ -408,27 +418,27 @@ def build(a):
                 attach(lace, arm, bone)
         else:
             shorts = loft(f"shorts{side}", [
-                (1.16, 0.140, 0.142, 0.0),
-                (1.02, 0.138, 0.140, 0.0),
-                (0.92, 0.136, 0.138, 0.0),
+                (1.16, 0.112, 0.114, 0.0),
+                (1.02, 0.110, 0.112, 0.0),
+                (0.92, 0.108, 0.110, 0.0),
             ], lower, xoff=sx)
             attach(shorts, arm, bone)
-            roll = torus(f"shortCuff{side}", (sx, 0, 0.905), 0.132, 0.014, lower)
+            roll = torus(f"shortCuff{side}", (sx, 0, 0.905), 0.106, 0.013, lower)
             attach(roll, arm, bone)
             # 裸腿
             leg = loft(f"leg{side}", [
-                (0.94, 0.112, 0.114, 0.0),
-                (0.72, 0.098, 0.100, 0.0),
-                (0.50, 0.084, 0.086, 0.0),
-                (0.34, 0.066, 0.068, 0.0),
-                (0.26, 0.060, 0.062, 0.0),
+                (0.94, 0.096, 0.098, 0.0),
+                (0.72, 0.088, 0.090, 0.0),
+                (0.50, 0.078, 0.080, 0.0),
+                (0.34, 0.062, 0.064, 0.0),
+                (0.26, 0.058, 0.060, 0.0),
             ], skin, xoff=sx)
             attach(leg, arm, bone)
             # 白袜
             sock = loft(f"sock{side}", [
-                (0.34, 0.073, 0.075, 0.0),
-                (0.24, 0.075, 0.077, 0.0),
-                (0.15, 0.074, 0.076, 0.0),
+                (0.34, 0.070, 0.072, 0.0),
+                (0.24, 0.072, 0.074, 0.0),
+                (0.15, 0.071, 0.073, 0.0),
             ], white, xoff=sx)
             attach(sock, arm, bone)
             # 运动鞋：外底 / 中底 / 鞋面 / 包头 / 后跟 / 鞋舌 / 鞋带
@@ -497,8 +507,8 @@ def build_head(a, arm, skin, hair, white, dark, blush, lip):
         attach(socket, arm, "head")
         attach(iris, arm, "head")
         attach(glint, arm, "head")
-        brow = rbox(f"brow{side}", (sx, 0.184, 2.166), (0.090, 0.020, 0.018),
-                    hair, bevel=0.006, subsurf=1)
+        brow = rbox(f"brow{side}", (sx, 0.182, 2.174), (0.062, 0.016, 0.012),
+                    hair, bevel=0.005, subsurf=1)
         brow.rotation_euler.y = math.radians(-9 if side == "L" else 9)
         attach(brow, arm, "head")
     nose = sphere("nose", (0, 0.212, 2.008), 0.028, skin, zscale=0.85, segments=14, rings=10)
@@ -542,22 +552,34 @@ def build_hair(a, arm, hair):
         for i, (base, d, r1, ln) in enumerate(locks):
             sp = cone(f"lock{i}", base, d, r1, ln, hair)
             attach(sp, arm, "head")
+        # 细发丝：打散整体轮廓，避免“刺猬壳”太整齐
+        strands = [
+            ((-0.19, 0.060, 2.205), (-0.62, 0.28, 0.73), 0.026, 0.150),
+            ((-0.16, 0.130, 2.190), (-0.34, 0.58, 0.74), 0.024, 0.135),
+            ((0.19, 0.050, 2.205), (0.64, 0.26, 0.72), 0.026, 0.150),
+            ((0.16, 0.130, 2.190), (0.32, 0.60, 0.73), 0.024, 0.135),
+            ((-0.05, 0.160, 2.200), (-0.08, 0.68, 0.73), 0.026, 0.160),
+            ((0.07, 0.150, 2.200), (0.10, 0.66, 0.74), 0.024, 0.150),
+            ((-0.21, -0.050, 2.180), (-0.80, -0.10, 0.59), 0.022, 0.130),
+            ((0.21, -0.050, 2.180), (0.80, -0.10, 0.59), 0.022, 0.130),
+        ]
+        for i, (base, d, r1, ln) in enumerate(strands):
+            st = cone(f"strand{i}", base, d, r1, ln, hair)
+            attach(st, arm, "head")
         # 鬓角
         for side, sx in (("L", -0.198), ("R", 0.198)):
             sb = sphere(f"sideburn{side}", (sx, 0.055, 2.03), 0.055, hair,
                         zscale=1.7, yscale=0.55, segments=12, rings=10)
             attach(sb, arm, "head")
     else:
-        # 帽子下露出的刘海
-        for i, (sx, tilt) in enumerate(((-0.13, 24), (-0.04, 10), (0.05, -6), (0.13, -22))):
-            fr = cyl(f"fringe{i}", (sx, 0.172, 2.132), 0.044, 0.100, hair, verts=8,
-                     rot=(math.radians(102), 0, math.radians(tilt)))
-            fr.scale.z = 0.5
-            attach(fr, arm, "head")
-        for side, sx in (("L", -0.20), ("R", 0.20)):
-            sb = sphere(f"sideburn{side}", (sx, 0.04, 2.02), 0.045, hair,
-                        zscale=1.6, yscale=0.5, segments=12, rings=10)
+        # 戴帽角色：帽子压住大部分头发，只露鬓角与耳侧短发
+        for side, sx in (("L", -0.196), ("R", 0.196)):
+            sb = sphere(f"sideburn{side}", (sx, 0.062, 2.070), 0.036, hair,
+                        zscale=1.35, yscale=0.52, segments=12, rings=10)
             attach(sb, arm, "head")
+            back = sphere(f"hairBack{side}", (sx * 0.94, -0.115, 2.090), 0.062, hair,
+                          zscale=1.5, yscale=0.62, segments=12, rings=10)
+            attach(back, arm, "head")
 
 
 def build_accessories(a, arm, cloth, accent, skin, hair, shoe, white, dark, lower):
@@ -571,80 +593,87 @@ def build_accessories(a, arm, cloth, accent, skin, hair, shoe, white, dark, lowe
             cord = cyl(f"cord{side}", (sx, 0.145, 1.70), 0.012, 0.16, white, verts=8)
             attach(cord, arm, "spine")
         # 袋鼠兜
-        pocket = rbox("pocket", (0, 0.135, 1.28), (0.30, 0.05, 0.18), cloth,
+        pocket = rbox("pocket", (0, 0.132, 1.28), (0.27, 0.045, 0.17), cloth,
                       bevel=0.02, subsurf=1)
         attach(pocket, arm, "spine")
         # 斜挎带 + 黄包
-        strap = rbox("strap", (0.10, 0.190, 1.50), (0.026, 0.012, 0.46), dark,
+        strap = rbox("strap", (0.10, 0.186, 1.50), (0.030, 0.012, 0.46), accent,
                      bevel=0.005, subsurf=0)
         strap.rotation_euler.y = math.radians(19)
         attach(strap, arm, "spine")
-        bag = rbox("bag", (-0.238, 0.145, 1.150), (0.175, 0.105, 0.215), accent,
+        bag = rbox("bag", (-0.245, 0.140, 1.150), (0.175, 0.105, 0.215), accent,
                    bevel=0.04, subsurf=1)
         attach(bag, arm, "spine")
-        flap = rbox("bagFlap", (-0.238, 0.196, 1.212), (0.166, 0.030, 0.118), accent,
+        flap = rbox("bagFlap", (-0.245, 0.191, 1.212), (0.166, 0.030, 0.118), accent,
                     bevel=0.022, subsurf=1)
         attach(flap, arm, "spine")
 
     elif a.role == "guide":
-        # 白色宽檐遮阳帽
-        brim = cyl("hatBrim", (0, 0, 2.165), 0.315, 0.028, white, yscale=1.05)
+        # 白色宽檐遮阳帽：帽檐微微上翘，帽冠圆润
+        brim = loft("hatBrim", [
+            (2.126, 0.336, 0.346, 0.0),
+            (2.142, 0.324, 0.334, 0.0),
+            (2.158, 0.256, 0.264, 0.0),
+            (2.168, 0.194, 0.198, 0.0),
+        ], white)
         attach(brim, arm, "head")
         crown = loft("hatCrown", [
-            (2.165, 0.235, 0.225, 0.0),
-            (2.23, 0.232, 0.222, 0.0),
-            (2.31, 0.205, 0.196, 0.0),
-            (2.37, 0.135, 0.130, 0.0),
-            (2.41, 0.045, 0.045, 0.0),
+            (2.166, 0.202, 0.196, 0.0),
+            (2.212, 0.208, 0.202, 0.0),
+            (2.262, 0.198, 0.192, 0.0),
+            (2.312, 0.166, 0.160, 0.0),
+            (2.352, 0.100, 0.096, 0.0),
+            (2.376, 0.030, 0.030, 0.0),
         ], white)
         attach(crown, arm, "head")
-        band = torus("hatBand", (0, 0, 2.20), 0.234, 0.018, accent, yscale=0.95)
+        band = torus("hatBand", (0, 0, 2.182), 0.202, 0.011, lower, yscale=0.97)
         attach(band, arm, "head")
         # 白衬衫领
-        collar = torus("collar", (0, 0.01, 1.815), 0.115, 0.028, white, yscale=0.9)
+        collar = torus("collar", (0, 0.01, 1.815), 0.108, 0.026, white, yscale=0.9)
         attach(collar, arm, "spine")
-        # 工牌挂绳 + 牌
-        lanyard = rbox("lanyard", (0.075, 0.150, 1.62), (0.032, 0.016, 0.24), dark,
-                       bevel=0.006, subsurf=0)
-        attach(lanyard, arm, "spine")
-        badge = rbox("badge", (0.075, 0.162, 1.425), (0.105, 0.020, 0.075), white,
-                     bevel=0.014, subsurf=1)
+        # 工牌：细挂绳 + 卡片（挂在左胸，避开右肩斜挎带）
+        cord = cyl("lanyard", (-0.072, 0.170, 1.618), 0.0075, 0.190, dark, verts=8)
+        attach(cord, arm, "spine")
+        badge = rbox("badge", (-0.072, 0.176, 1.490), (0.092, 0.016, 0.066), white,
+                     bevel=0.012, subsurf=1)
         attach(badge, arm, "spine")
         # 深灰斜挎包（贴左胯）
         bag = rbox("bag", (-0.265, 0.09, 1.16), (0.145, 0.105, 0.19), dark,
                    bevel=0.035, subsurf=1)
         attach(bag, arm, "spine")
-        bagstrap = rbox("bagStrap", (0.06, 0.150, 1.46), (0.042, 0.018, 0.52), dark,
+        bagstrap = rbox("bagStrap", (0.095, 0.152, 1.470), (0.026, 0.016, 0.470), dark,
                         bevel=0.006, subsurf=0)
-        bagstrap.rotation_euler.y = math.radians(-17)
+        bagstrap.rotation_euler.y = math.radians(-20)
         attach(bagstrap, arm, "spine")
 
     elif a.role == "traveler":
-        # 橙色棒球帽（帽冠贴头 + 前檐向外伸）
+        # 橙色棒球帽（帽冠贴头 + 前檐向外伸，整体抬高露出眉眼）
         cap = loft("cap", [
-            (2.160, 0.234, 0.228, -0.012),
-            (2.240, 0.232, 0.226, -0.012),
-            (2.305, 0.204, 0.198, -0.008),
-            (2.35, 0.132, 0.128, 0.0),
-            (2.38, 0.048, 0.048, 0.0),
+            (2.205, 0.234, 0.228, -0.012),
+            (2.278, 0.232, 0.226, -0.012),
+            (2.336, 0.204, 0.198, -0.008),
+            (2.378, 0.132, 0.128, 0.0),
+            (2.404, 0.048, 0.048, 0.0),
         ], cloth)
         attach(cap, arm, "head")
-        visor = rbox("visor", (0, 0.268, 2.144), (0.198, 0.208, 0.038), cloth,
+        visor = rbox("visor", (0, 0.268, 2.188), (0.198, 0.208, 0.036), cloth,
                      bevel=0.020, subsurf=1, rot=(math.radians(-16), 0, 0))
         attach(visor, arm, "head")
-        visor_edge = rbox("visorEdge", (0, 0.268, 2.120), (0.188, 0.198, 0.012),
-                          dark, bevel=0.005, subsurf=1, rot=(math.radians(-16), 0, 0))
+        visor_edge = rbox("visorEdge", (0, 0.268, 2.168), (0.188, 0.198, 0.010),
+                          dark, bevel=0.004, subsurf=1, rot=(math.radians(-16), 0, 0))
         attach(visor_edge, arm, "head")
-        cap_band = torus("capBand", (0, 0.0, 2.172), 0.210, 0.008, dark, yscale=0.96)
-        attach(cap_band, arm, "head")
+        cap_logo = rbox("capLogo", (0, 0.214, 2.290), (0.050, 0.012, 0.034),
+                        dark, bevel=0.006, subsurf=0, rot=(math.radians(-18), 0, 0))
+        attach(cap_logo, arm, "head")
         # 护目镜挂脖（领口，不贴下巴）
-        for side, sx in (("L", -0.072), ("R", 0.072)):
-            lens = sphere(f"goggles{side}", (sx, 0.148, 1.775), 0.042, dark,
-                          zscale=0.85, yscale=0.32, segments=16, rings=12)
+        # 护目镜挂脖：一条横带 + 两片镜片（成组，避免看成两颗纽扣）
+        gband = rbox("gogglesBand", (0, 0.166, 1.756), (0.226, 0.014, 0.040), dark,
+                     bevel=0.010, subsurf=1)
+        attach(gband, arm, "spine")
+        for side, sx in (("L", -0.066), ("R", 0.066)):
+            lens = sphere(f"goggles{side}", (sx, 0.172, 1.756), 0.046, dark,
+                          zscale=0.78, yscale=0.26, segments=16, rings=12)
             attach(lens, arm, "spine")
-        gbridge = rbox("gogglesBridge", (0, 0.150, 1.775), (0.036, 0.017, 0.016), dark,
-                       bevel=0.005, subsurf=0)
-        attach(gbridge, arm, "spine")
         # 大背囊（比躯干更宽更高，正面能看到轮廓）
         pack = rbox("pack", (0, -0.285, 1.60), (0.560, 0.300, 0.720), dark,
                     bevel=0.09, subsurf=1)
@@ -663,7 +692,7 @@ def build_accessories(a, arm, cloth, accent, skin, hair, shoe, white, dark, lowe
         bottle = cyl("bottle", (-0.235, 0.10, 1.45), 0.05, 0.22, dark, yscale=0.85)
         attach(bottle, arm, "spine")
         # 腰带
-        belt = torus("belt", (0, 0.004, 1.12), 0.246, 0.024, dark, yscale=0.62)
+        belt = torus("belt", (0, 0.004, 1.12), 0.232, 0.024, dark, yscale=0.62)
         attach(belt, arm, "spine")
         # 坐垫卷
         roll = cyl("bedroll", (0, -0.30, 1.24), 0.09, 0.30, cloth,
@@ -685,8 +714,8 @@ def bake_modifiers():
     print("BAKED modifiers")
 
 
-def join_body(name):
-    """把所有分件合并为单一蒙皮网格：保留材质槽与顶点组，减少运行期 draw call。"""
+def join_body(name, ratio=0.75):
+    """把所有分件合并为单一蒙皮网格，并按比例抽稀，减小 GLB 体积。"""
     meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
     if len(meshes) < 2:
         return meshes[0] if meshes else None
@@ -697,7 +726,17 @@ def join_body(name):
     bpy.ops.object.join()
     obj = bpy.context.view_layer.objects.active
     obj.name = f"{name}_body"
-    print("JOINED meshes=", len(meshes), "-> 1")
+    print("JOINED meshes=", len(meshes), "-> 1 verts=", len(obj.data.vertices))
+    if ratio and ratio < 1.0:
+        before = len(obj.data.polygons)
+        dm = obj.modifiers.new("dec", "DECIMATE")
+        dm.ratio = ratio
+        dm.use_collapse_triangulate = True
+        bpy.ops.object.select_all(action="DESELECT")
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.modifier_apply(modifier=dm.name)
+        print(f"DECIMATED faces {before} -> {len(obj.data.polygons)}")
     return obj
 
 
