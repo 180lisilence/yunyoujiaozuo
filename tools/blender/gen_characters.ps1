@@ -13,8 +13,9 @@ $jobs = @(
 foreach ($j in $jobs) {
   $out = Join-Path $root "public\models\$($j.id).glb"
   Write-Output "=== gen $($j.id) ==="
-  & $blender --background --python $script -- `
+  & "E:\blender\blender.exe" --background --python $script -- `
     --role $j.role --cloth $j.cloth --accent $j.accent --skin $j.skin `
     --hair $j.hair --shoe $j.shoe --out $out --name $j.id
 }
 Write-Output 'CHARACTERS_DONE'
+

@@ -213,14 +213,21 @@ def attach(mesh, arm, bone_name):
 # ---------- 动画 ----------
 def _reset(arm):
     for pb in arm.pose.bones:
+        pb.rotation_mode = "XYZ"
         pb.rotation_euler = (0, 0, 0)
         pb.location = (0, 0, 0)
 
 
-def _key_rot(arm, bone, frames, xs):
+def _key_rot(arm, bone, frames, xs, ys=None, zs=None):
+    """按 X/Y/Z 三轴分别打关键帧；姿态骨默认四元数模式，必须先切 XYZ 才生效。"""
     pb = arm.pose.bones[bone]
-    for f, v in zip(frames, xs):
-        pb.rotation_euler = (v, 0, 0)
+    pb.rotation_mode = "XYZ"
+    for i, f in enumerate(frames):
+        pb.rotation_euler = (
+            xs[i] if xs else 0.0,
+            ys[i] if ys else 0.0,
+            zs[i] if zs else 0.0,
+        )
         pb.keyframe_insert("rotation_euler", frame=f)
 
 
@@ -242,30 +249,36 @@ def build_actions(arm):
 
     defs = [
         ("idle", lambda: (
-            _key_loc(arm, "hips", idle_f, [0, 0.015, 0]),
-            _key_rot(arm, "armL", idle_f, [0, -0.05, 0]),
-            _key_rot(arm, "armR", idle_f, [0, 0.05, 0]),
+            _key_loc(arm, "hips", idle_f, [0, 0, 0]),
+            _key_rot(arm, "armL", idle_f, [0.02, -0.05, 0.02]),
+            _key_rot(arm, "armR", idle_f, [0.02, 0.05, 0.02]),
+            _key_rot(arm, "spine", idle_f, [0.015, 0.03, 0.015]),
         )),
         ("walk", lambda: (
-            _key_rot(arm, "legL", walk_f, [0, 0.42, 0, -0.42, 0]),
-            _key_rot(arm, "legR", walk_f, [0, -0.42, 0, 0.42, 0]),
-            _key_rot(arm, "armL", walk_f, [0, -0.42, 0, 0.42, 0]),
-            _key_rot(arm, "armR", walk_f, [0, 0.42, 0, -0.42, 0]),
-            _key_loc(arm, "hips", walk_f, [0, 0.045, 0, 0.045, 0]),
+            _key_rot(arm, "legL", walk_f, [0, 0.52, 0, -0.52, 0]),
+            _key_rot(arm, "legR", walk_f, [0, -0.52, 0, 0.52, 0]),
+            _key_rot(arm, "armL", walk_f, [0, -0.34, 0, 0.34, 0]),
+            _key_rot(arm, "armR", walk_f, [0, 0.34, 0, -0.34, 0]),
+            _key_rot(arm, "spine", walk_f, [0.05, 0.075, 0.05, 0.075, 0.05]),
+            _key_rot(arm, "hips", walk_f, [0, 0, 0, 0, 0], [0, 0.07, 0, -0.07, 0]),
+            _key_loc(arm, "hips", walk_f, [0, -0.09, 0, -0.09, 0]),
         )),
         ("run", lambda: (
-            _key_rot(arm, "legL", run_f, [0, 0.62, 0, -0.62, 0]),
-            _key_rot(arm, "legR", run_f, [0, -0.62, 0, 0.62, 0]),
+            _key_rot(arm, "legL", run_f, [0, 0.8, 0, -0.8, 0]),
+            _key_rot(arm, "legR", run_f, [0, -0.8, 0, 0.8, 0]),
             _key_rot(arm, "armL", run_f, [0, -0.62, 0, 0.62, 0]),
             _key_rot(arm, "armR", run_f, [0, 0.62, 0, -0.62, 0]),
-            _key_loc(arm, "hips", run_f, [0, 0.06, 0, 0.06, 0]),
+            _key_rot(arm, "spine", run_f, [0.12, 0.16, 0.12, 0.16, 0.12]),
+            _key_rot(arm, "hips", run_f, [0, 0, 0, 0, 0], [0, 0.1, 0, -0.1, 0]),
+            _key_loc(arm, "hips", run_f, [0, -0.13, 0, -0.13, 0]),
         )),
         ("jump", lambda: (
-            _key_rot(arm, "legL", jump_f, [0, -0.5, -0.5, 0]),
-            _key_rot(arm, "legR", jump_f, [0, -0.35, -0.35, 0]),
-            _key_rot(arm, "armL", jump_f, [0, -0.9, -0.9, 0]),
-            _key_rot(arm, "armR", jump_f, [0, 0.9, 0.9, 0]),
-            _key_loc(arm, "hips", jump_f, [0, 0.15, 0.15, 0]),
+            _key_rot(arm, "legL", jump_f, [0, -0.55, -0.25, 0]),
+            _key_rot(arm, "legR", jump_f, [0, -0.4, -0.25, 0]),
+            _key_rot(arm, "armL", jump_f, [0, -0.95, -0.7, 0]),
+            _key_rot(arm, "armR", jump_f, [0, -0.95, -0.7, 0]),
+            _key_rot(arm, "spine", jump_f, [0.05, -0.08, -0.04, 0.05]),
+            _key_loc(arm, "hips", jump_f, [0, 0.16, 0.16, 0]),
         )),
     ]
 
@@ -758,3 +771,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

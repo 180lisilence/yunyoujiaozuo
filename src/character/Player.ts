@@ -4,8 +4,11 @@ import type { CharacterConfig } from '../config/characters'
 import { modelUrl } from '../config/assets'
 import { debugLog } from '../util/debug'
 
-const MOVE_SPEED = 4.5
-const RUN_MULTIPLIER = 1.6
+const MOVE_SPEED = 3.2
+const RUN_MULTIPLIER = 1.7
+// 动画剪辑自身对应的位移速度（米/秒），用于换算播放倍率
+const WALK_ANIM_SPEED = 2.5
+const RUN_ANIM_SPEED = 4.6
 const CAM_DISTANCE = 12
 const MIN_DISTANCE = 3
 const MAX_DISTANCE = 20
@@ -572,10 +575,15 @@ export class Player {
       if (clip && this.currentAnim !== name) {
         const next = this.mixer.clipAction(clip)
         if (this.currentAction) this.currentAction.fadeOut(0.18)
+        // 跳跃只播一次；其余循环
+        next.setLoop(name === 'jump' ? THREE.LoopOnce : THREE.LoopRepeat, name === 'jump' ? 1 : Infinity)
+        next.clampWhenFinished = name === 'jump'
+        next.timeScale = this.clipRate(name, running)
         next.reset().fadeIn(0.18).play()
         this.currentAction = next
         this.currentAnim = name
       }
+      if (this.currentAction) this.currentAction.timeScale = this.clipRate(name, running)
       this.mixer.update(dt)
       return
     }
@@ -589,6 +597,14 @@ export class Player {
       return
     }
     this.animatePlaceholder(state, moving, running, dt)
+  }
+
+  /** 按实际移动速度换算动画播放倍率，让步频与位移匹配，减少脚底打滑 */
+  private clipRate(name: string, running: boolean): number {
+    if (name !== 'walk' && name !== 'run') return 1
+    const speed = MOVE_SPEED * (running ? RUN_MULTIPLIER : 1)
+    const base = name === 'run' ? RUN_ANIM_SPEED : WALK_ANIM_SPEED
+    return THREE.MathUtils.clamp(speed / base, 0.8, 1.6)
   }
 
   /** 程序化占位四态：摆臂摆腿 / 待机呼吸 / 腾空收腿；静止平滑回正 */

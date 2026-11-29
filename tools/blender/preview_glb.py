@@ -17,6 +17,8 @@ def parse_args():
     p.add_argument("--out", required=True)
     p.add_argument("--res", type=int, default=760)
     p.add_argument("--yaw", type=float, default=16.0)
+    p.add_argument("--action", type=str, default="")
+    p.add_argument("--frame", type=int, default=0)
     return p.parse_args(argv)
 
 
@@ -29,6 +31,18 @@ def main():
     a = parse_args()
     clear_scene()
     bpy.ops.import_scene.gltf(filepath=a.glb)
+
+    # 可选：切换到指定动画剪辑并定格到某一帧，用于核对走路姿态
+    if a.action:
+        for o in bpy.context.scene.objects:
+            if o.type == "ARMATURE" and o.animation_data:
+                act = bpy.data.actions.get(a.action)
+                if act:
+                    o.animation_data.action = act
+                    print("ACTION_SET", a.action, "frame", a.frame)
+                    break
+    if a.frame:
+        bpy.context.scene.frame_set(a.frame)
 
     meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
     center = Vector((0, 0, 1.15))
