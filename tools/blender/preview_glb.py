@@ -5,6 +5,7 @@
 """
 import bpy
 import sys
+import math
 import argparse
 from mathutils import Vector
 
@@ -14,6 +15,8 @@ def parse_args():
     p = argparse.ArgumentParser()
     p.add_argument("--glb", required=True)
     p.add_argument("--out", required=True)
+    p.add_argument("--res", type=int, default=760)
+    p.add_argument("--yaw", type=float, default=16.0)
     return p.parse_args(argv)
 
 
@@ -44,34 +47,74 @@ def main():
 
     scene = bpy.context.scene
     scene.render.engine = "BLENDER_EEVEE"
-    scene.render.resolution_x = 420
-    scene.render.resolution_y = 520
+    scene.render.resolution_x = a.res
+    scene.render.resolution_y = int(a.res * 1.3)
+    scene.render.film_transparent = False
+    try:
+        scene.view_settings.view_transform = "Standard"
+        scene.view_settings.look = "None"
+        scene.view_settings.exposure = 0.0
+    except Exception:
+        pass
 
     world = bpy.data.worlds.new("w")
     scene.world = world
     world.use_nodes = True
     bg = next(n for n in world.node_tree.nodes if n.type == "BACKGROUND")
-    bg.inputs[0].default_value = (0.8, 0.82, 0.86, 1)
+    bg.inputs[0].default_value = (0.92, 0.93, 0.95, 1)
+    bg.inputs[1].default_value = 0.75
 
+    # 地面（接收阴影，脚底落位）
+    mesh = bpy.data.meshes.new("floor")
+    mesh.from_pydata(
+        [(-6, -6, 0), (6, -6, 0), (6, 6, 0), (-6, 6, 0)], [], [(0, 1, 2, 3)]
+    )
+    floor_o = bpy.data.objects.new("floor", mesh)
+    fmat = bpy.data.materials.new("floorMat")
+    fmat.use_nodes = True
+    b = next(n for n in fmat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    b.inputs["Base Color"].default_value = (0.93, 0.93, 0.94, 1)
+    b.inputs["Roughness"].default_value = 0.95
+    mesh.materials.append(fmat)
+    scene.collection.objects.link(floor_o)
+
+    def add_light(name, kind, loc, energy, size_=1.5, rot=None):
+        lt = bpy.data.lights.new(name, kind)
+        lt.energy = energy
+        if kind == "AREA":
+            lt.size = size_
+        o = bpy.data.objects.new(name, lt)
+        o.location = loc
+        if rot:
+            o.rotation_euler = rot
+        else:
+            d = (Vector((0, 0, center.z)) - Vector(loc)).normalized()
+            o.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
+        scene.collection.objects.link(o)
+
+    # 主光：右上前方（正面受光）
+    add_light("key", "AREA", (3.2, 4.0, 4.6), 420, 5.0)
+    # 补光：左前
+    add_light("fill", "AREA", (-3.6, 2.6, 2.2), 130, 4.5)
+    # 轮廓光：后方
+    add_light("rim", "AREA", (-1.2, -4.0, 3.4), 220, 3.5)
     sun = bpy.data.lights.new("sun", "SUN")
-    sun.energy = 3.5
+    sun.energy = 1.6
     sun_o = bpy.data.objects.new("sun", sun)
-    sun_o.location = (2, -3, 5)
+    sun_o.rotation_euler = (0.9, 0.15, 2.3)
     scene.collection.objects.link(sun_o)
-    fill = bpy.data.lights.new("fill", "AREA")
-    fill.energy = 60
-    fill_o = bpy.data.objects.new("fill", fill)
-    fill_o.location = (-3, -2, 3)
-    scene.collection.objects.link(fill_o)
 
     cam_data = bpy.data.cameras.new("cam")
     cam = bpy.data.objects.new("cam", cam_data)
-    dist = max(size.x, size.z) * 2.2 + 1.5
-    cam.location = (center.x, center.y + dist, center.z + 0.15)
+    dist = max(size.x, size.z) * 2.4 + 1.5
+    yaw = math.radians(a.yaw)
+    cam.location = (center.x + math.sin(yaw) * dist,
+                    center.y + math.cos(yaw) * dist,
+                    center.z + 0.035 * dist)
     direction = center - cam.location
     cam.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
     cam_data.type = "ORTHO"
-    cam_data.ortho_scale = size.z * 1.25
+    cam_data.ortho_scale = size.z * 1.18
     scene.collection.objects.link(cam)
     scene.camera = cam
 
