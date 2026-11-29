@@ -57,7 +57,7 @@ def smoothify(o):
 
 
 # ---------- 几何构件 ----------
-def loft(name, sections, mat, seg=16, xoff=0.0, cap_bottom=True, cap_top=True):
+def loft(name, sections, mat, seg=26, xoff=0.0, cap_bottom=True, cap_top=True):
     """放样管：sections = [(z, rx, ry, yoff), ...]，生成平滑锥形体积。"""
     verts = []
     faces = []
@@ -285,6 +285,25 @@ def build_actions(arm):
 
 
 # ---------- 角色装配 ----------
+def build_hand(side, sx, bone, arm, skin):
+    """手掌 + 四指 + 拇指（整只手掌按 arm 骨刚性绑定）。"""
+    px = sx * 1.045
+    palm = rbox(f"palm{side}", (px, 0.006, 1.152), (0.076, 0.054, 0.098), skin,
+                bevel=0.024, subsurf=1)
+    attach(palm, arm, bone)
+    for i, fx in enumerate((-0.026, -0.009, 0.009, 0.026)):
+        finger = cyl(f"finger{side}{i}", (px + fx * (1 if sx > 0 else -1), 0.012, 1.070),
+                     0.0110, 0.058, skin, verts=8)
+        attach(finger, arm, bone)
+        tip = sphere(f"fingertip{side}{i}", (px + fx * (1 if sx > 0 else -1), 0.012, 1.042),
+                     0.0102, skin, segments=10, rings=8)
+        attach(tip, arm, bone)
+    thumb = cyl(f"thumb{side}", (px - 0.045 * (1 if sx > 0 else -1), 0.026, 1.140),
+                0.0115, 0.056, skin, verts=8,
+                rot=(math.radians(18), 0, math.radians(-26 if sx > 0 else 26)))
+    attach(thumb, arm, bone)
+
+
 def build(a):
     cloth = make_mat("cloth", a.cloth)
     accent = make_mat("accent", a.accent)
@@ -325,9 +344,12 @@ def build(a):
     neck = loft("neck", [(1.74, 0.072, 0.072, 0.0), (1.90, 0.078, 0.078, 0.004)], skin)
     attach(neck, arm, "head")
 
-    # 下摆收口（罗纹边）
+    # 下摆收口（罗纹边 + 褶皱条）
     hem = torus("hem", (0, 0.004, 1.06), 0.286 * bulge, 0.020, cloth, yscale=0.58)
     attach(hem, arm, "spine")
+    for i, hz in enumerate((1.074, 1.088)):
+        rib = torus(f"hemRib{i}", (0, 0.004, hz), 0.283 * bulge, 0.0075, cloth, yscale=0.58)
+        attach(rib, arm, "spine")
 
     # 胯部（把躯干与腿连起来）
     pelvis = loft("pelvis", [
@@ -356,9 +378,7 @@ def build(a):
         attach(pit, arm, bone)
         cuff = torus(f"cuff{side}", (sx * 1.03, 0, 1.245), 0.068, 0.013, cloth, yscale=1.0)
         attach(cuff, arm, bone)
-        hand = sphere(f"hand{side}", (sx * 1.04, 0.012, 1.172), 0.060, skin,
-                      zscale=1.15, yscale=0.9, segments=18, rings=12)
-        attach(hand, arm, bone)
+        hand = build_hand(side, sx, bone, arm, skin)
 
     # ---- 腿 ----
     for side, sx, bone in (("L", -0.115, "legL"), ("R", 0.115, "legR")):
@@ -371,18 +391,21 @@ def build(a):
                 (0.26, 0.092, 0.093, 0.0),
             ], lower, xoff=sx)
             attach(pant, arm, bone)
-            # 高帮登山靴
-            boot = rbox(f"boot{side}", (sx, 0.045, 0.155), (0.155, 0.30, 0.185),
+            # 高帮登山靴：外底 / 靴筒 / 靴口 / 鞋带
+            sole_m = rbox(f"sole{side}", (sx, 0.058, 0.014), (0.170, 0.320, 0.028),
+                          dark, bevel=0.012, subsurf=1)
+            attach(sole_m, arm, bone)
+            boot = rbox(f"boot{side}", (sx, 0.045, 0.135), (0.158, 0.302, 0.180),
                         shoe, bevel=0.05, subsurf=1)
             attach(boot, arm, bone)
-            sole_m = rbox(f"sole{side}", (sx, 0.055, 0.035), (0.165, 0.315, 0.055),
-                          dark, bevel=0.02, subsurf=1)
-            attach(sole_m, arm, bone)
-            ankle = cyl(f"bootTop{side}", (sx, 0.01, 0.28), 0.088, 0.09, shoe, yscale=0.9)
+            ankle = cyl(f"bootTop{side}", (sx, 0.010, 0.268), 0.089, 0.10, shoe, yscale=0.9)
             attach(ankle, arm, bone)
-            lace = rbox(f"lace{side}", (sx, 0.155, 0.22), (0.10, 0.02, 0.015), white,
-                        bevel=0.005, subsurf=0)
-            attach(lace, arm, bone)
+            boot_cuff = torus(f"bootCuff{side}", (sx, 0.008, 0.318), 0.090, 0.014, dark)
+            attach(boot_cuff, arm, bone)
+            for i, lz in enumerate((0.150, 0.190, 0.230)):
+                lace = rbox(f"lace{side}{i}", (sx, 0.152, lz), (0.096, 0.020, 0.009),
+                            white, bevel=0.003, subsurf=0)
+                attach(lace, arm, bone)
         else:
             shorts = loft(f"shorts{side}", [
                 (1.16, 0.140, 0.142, 0.0),
@@ -408,16 +431,29 @@ def build(a):
                 (0.15, 0.074, 0.076, 0.0),
             ], white, xoff=sx)
             attach(sock, arm, bone)
-            # 运动鞋（厚底，鞋底贴地）
-            sneaker = rbox(f"sneaker{side}", (sx, 0.050, 0.105), (0.155, 0.315, 0.115),
-                           shoe, bevel=0.05, subsurf=1)
-            attach(sneaker, arm, bone)
-            mid = rbox(f"midsole{side}", (sx, 0.055, 0.027), (0.165, 0.330, 0.054),
-                       sole, bevel=0.022, subsurf=1)
+            # 运动鞋：外底 / 中底 / 鞋面 / 包头 / 后跟 / 鞋舌 / 鞋带
+            outsole = rbox(f"outsole{side}", (sx, 0.058, 0.011), (0.163, 0.328, 0.022),
+                           dark, bevel=0.010, subsurf=1)
+            attach(outsole, arm, bone)
+            mid = rbox(f"midsole{side}", (sx, 0.058, 0.036), (0.160, 0.322, 0.034),
+                       sole, bevel=0.014, subsurf=1)
             attach(mid, arm, bone)
-            lace = rbox(f"lace{side}", (sx, 0.115, 0.142), (0.085, 0.062, 0.016),
-                        white, bevel=0.006, subsurf=1)
-            attach(lace, arm, bone)
+            sneaker = rbox(f"sneaker{side}", (sx, 0.050, 0.104), (0.152, 0.312, 0.104),
+                           shoe, bevel=0.042, subsurf=1)
+            attach(sneaker, arm, bone)
+            toe = rbox(f"toe{side}", (sx, 0.168, 0.086), (0.118, 0.072, 0.048),
+                       white, bevel=0.016, subsurf=1)
+            attach(toe, arm, bone)
+            heel = rbox(f"heel{side}", (sx, -0.068, 0.100), (0.128, 0.066, 0.058),
+                        white, bevel=0.016, subsurf=1)
+            attach(heel, arm, bone)
+            tongue = rbox(f"tongue{side}", (sx, 0.098, 0.152), (0.058, 0.030, 0.044),
+                          white, bevel=0.010, subsurf=1)
+            attach(tongue, arm, bone)
+            for i, lz in enumerate((0.132, 0.148)):
+                lace = rbox(f"lace{side}{i}", (sx, 0.128, lz), (0.082, 0.052, 0.008),
+                            white, bevel=0.003, subsurf=0)
+                attach(lace, arm, bone)
 
     build_head(a, arm, skin, hair, white, dark, blush, lip)
     build_accessories(a, arm, cloth, accent, skin, hair, shoe, white, dark, lower)
@@ -429,17 +465,27 @@ def build(a):
 
 
 def build_head(a, arm, skin, hair, white, dark, blush, lip):
-    # 头骨（略高略窄）
-    skull = sphere("head", (0, 0, 2.08), 0.215, skin, zscale=1.03, yscale=0.95,
-                   segments=24, rings=16)
+    # 头壳：蛋形放样（下颌收窄 + 后脑饱满），比球体更接近参考脸型
+    skull = loft("head", [
+        (1.862, 0.072, 0.072, 0.020),
+        (1.895, 0.110, 0.108, 0.016),
+        (1.945, 0.155, 0.150, 0.010),
+        (2.005, 0.195, 0.190, 0.006),
+        (2.065, 0.212, 0.204, 0.002),
+        (2.135, 0.216, 0.208, 0.0),
+        (2.200, 0.208, 0.200, 0.0),
+        (2.255, 0.180, 0.174, 0.0),
+        (2.300, 0.112, 0.108, 0.0),
+        (2.320, 0.044, 0.044, 0.0),
+    ], skin, seg=34)
     attach(skull, arm, "head")
-    jaw = sphere("jaw", (0, 0.035, 1.955), 0.125, skin, zscale=0.85, yscale=0.95,
-                 segments=20, rings=14)
-    attach(jaw, arm, "head")
-    for side, sx in (("L", -0.205), ("R", 0.205)):
-        ear = sphere(f"ear{side}", (sx, 0.01, 2.03), 0.055, skin, zscale=1.15,
-                     yscale=0.7, segments=16, rings=12)
+    for side, sx in (("L", -0.203), ("R", 0.203)):
+        ear = sphere(f"ear{side}", (sx, 0.012, 2.035), 0.052, skin, zscale=1.12,
+                     yscale=0.66, segments=16, rings=12)
         attach(ear, arm, "head")
+        inner = sphere(f"earIn{side}", (sx, 0.020, 2.030), 0.030, blush,
+                       zscale=0.95, yscale=0.5, segments=12, rings=8, xscale=0.7)
+        attach(inner, arm, "head")
     # 眼：深棕虹膜 + 高光 + 薄上眼睑，避免“护目镜”观感
     for side, sx in (("L", -0.082), ("R", 0.082)):
         socket = sphere(f"eyeWhite{side}", (sx, 0.176, 2.070), 0.058, white,
@@ -477,18 +523,21 @@ def build_hair(a, arm, hair):
             (2.38, 0.024, 0.024, 0.0),
         ], hair)
         attach(dome, arm, "head")
-        # 锥形发束（前额上扬 + 四周放射）
+        # 分层发束：前额大束 → 中层 → 顶部碎发 → 后脑
         locks = [
-            ((-0.09, 0.128, 2.19), (-0.14, 0.52, 0.84), 0.080, 0.22),
-            ((0.02, 0.140, 2.21), (0.04, 0.46, 0.89), 0.086, 0.25),
-            ((0.12, 0.120, 2.19), (0.18, 0.52, 0.83), 0.074, 0.20),
-            ((-0.17, 0.070, 2.16), (-0.44, 0.42, 0.79), 0.062, 0.17),
-            ((0.18, 0.060, 2.16), (0.46, 0.40, 0.79), 0.062, 0.17),
-            ((-0.19, -0.030, 2.18), (-0.72, 0.06, 0.69), 0.058, 0.15),
-            ((0.19, -0.030, 2.18), (0.72, 0.06, 0.69), 0.058, 0.15),
-            ((-0.11, -0.100, 2.23), (-0.30, -0.34, 0.89), 0.068, 0.18),
-            ((0.11, -0.100, 2.23), (0.30, -0.34, 0.89), 0.068, 0.18),
-            ((0.00, -0.130, 2.22), (0.0, -0.48, 0.88), 0.074, 0.20),
+            ((-0.10, 0.135, 2.16), (-0.10, 0.42, 0.90), 0.098, 0.26),
+            ((0.02, 0.145, 2.17), (0.04, 0.36, 0.93), 0.104, 0.29),
+            ((0.13, 0.125, 2.16), (0.16, 0.42, 0.89), 0.092, 0.24),
+            ((-0.17, 0.075, 2.14), (-0.40, 0.34, 0.85), 0.076, 0.20),
+            ((0.18, 0.070, 2.14), (0.42, 0.32, 0.85), 0.076, 0.20),
+            ((-0.20, -0.020, 2.16), (-0.74, 0.05, 0.67), 0.068, 0.18),
+            ((0.20, -0.020, 2.16), (0.74, 0.05, 0.67), 0.068, 0.18),
+            ((-0.06, 0.040, 2.28), (-0.16, 0.20, 0.96), 0.062, 0.15),
+            ((0.07, 0.030, 2.28), (0.18, 0.18, 0.96), 0.062, 0.15),
+            ((0.00, -0.040, 2.29), (0.0, -0.12, 0.99), 0.058, 0.14),
+            ((-0.11, -0.105, 2.20), (-0.30, -0.42, 0.86), 0.072, 0.19),
+            ((0.11, -0.105, 2.20), (0.30, -0.42, 0.86), 0.072, 0.19),
+            ((0.00, -0.135, 2.19), (0.0, -0.56, 0.83), 0.078, 0.21),
         ]
         for i, (base, d, r1, ln) in enumerate(locks):
             sp = cone(f"lock{i}", base, d, r1, ln, hair)
@@ -500,19 +549,9 @@ def build_hair(a, arm, hair):
             attach(sb, arm, "head")
     else:
         # 帽子下露出的刘海
-        for i, (sx, tilt) in enumerate(((-0.12, 20), (0.0, 4), (0.12, -18))):
-            fr = cyl(f"fringe{i}", (sx, 0.175, 2.155), 0.05, 0.12, hair, verts=8,
-                     rot=(math.radians(105), 0, math.radians(tilt)))
-            fr.scale.z = 0.5
-            attach(fr, arm, "head")
-        for side, sx in (("L", -0.20), ("R", 0.20)):
-            sb = sphere(f"sideburn{side}", (sx, 0.04, 2.02), 0.045, hair,
-                        zscale=1.6, yscale=0.5, segments=12, rings=10)
-            attach(sb, arm, "head")
-        # 帽子下露出的刘海
-        for i, (sx, tilt) in enumerate(((-0.12, 20), (0.0, 4), (0.12, -18))):
-            fr = cyl(f"fringe{i}", (sx, 0.175, 2.155), 0.05, 0.12, hair, verts=8,
-                     rot=(math.radians(105), 0, math.radians(tilt)))
+        for i, (sx, tilt) in enumerate(((-0.13, 24), (-0.04, 10), (0.05, -6), (0.13, -22))):
+            fr = cyl(f"fringe{i}", (sx, 0.172, 2.132), 0.044, 0.100, hair, verts=8,
+                     rot=(math.radians(102), 0, math.radians(tilt)))
             fr.scale.z = 0.5
             attach(fr, arm, "head")
         for side, sx in (("L", -0.20), ("R", 0.20)):
@@ -583,19 +622,21 @@ def build_accessories(a, arm, cloth, accent, skin, hair, shoe, white, dark, lowe
     elif a.role == "traveler":
         # 橙色棒球帽（帽冠贴头 + 前檐向外伸）
         cap = loft("cap", [
-            (2.175, 0.216, 0.210, -0.012),
-            (2.245, 0.214, 0.208, -0.012),
-            (2.305, 0.190, 0.184, -0.008),
+            (2.160, 0.234, 0.228, -0.012),
+            (2.240, 0.232, 0.226, -0.012),
+            (2.305, 0.204, 0.198, -0.008),
             (2.35, 0.132, 0.128, 0.0),
             (2.38, 0.048, 0.048, 0.0),
         ], cloth)
         attach(cap, arm, "head")
-        visor = rbox("visor", (0, 0.265, 2.168), (0.200, 0.210, 0.042), cloth,
-                     bevel=0.022, subsurf=1, rot=(math.radians(-16), 0, 0))
+        visor = rbox("visor", (0, 0.268, 2.144), (0.198, 0.208, 0.038), cloth,
+                     bevel=0.020, subsurf=1, rot=(math.radians(-16), 0, 0))
         attach(visor, arm, "head")
-        visor_edge = rbox("visorEdge", (0, 0.265, 2.140), (0.190, 0.200, 0.012),
+        visor_edge = rbox("visorEdge", (0, 0.268, 2.120), (0.188, 0.198, 0.012),
                           dark, bevel=0.005, subsurf=1, rot=(math.radians(-16), 0, 0))
         attach(visor_edge, arm, "head")
+        cap_band = torus("capBand", (0, 0.0, 2.172), 0.210, 0.008, dark, yscale=0.96)
+        attach(cap_band, arm, "head")
         # 护目镜挂脖（领口，不贴下巴）
         for side, sx in (("L", -0.072), ("R", 0.072)):
             lens = sphere(f"goggles{side}", (sx, 0.148, 1.775), 0.042, dark,
