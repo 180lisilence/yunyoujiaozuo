@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { SPOTS, type SpotConfig } from '../data/spots'
 import { grassTexture, roadTexture, wallTexture, waterTexture } from '../textures/TextureFactory'
 import { heightAt } from './terrain'
@@ -9,6 +10,8 @@ const GROUND_SIZE = 220
 const BOUND = 100
 /** 演示用一昼夜时长（秒） */
 const DAY_LENGTH = 120
+/** 已提供精细 GLB 模型的点位 id；其余点位保留程序化占位 */
+const LANDMARK_GLBS = new Set(['filmcity', 'jiaozuostation', 'longyuanhu', 'fengshanzhen'])
 
 export type WeatherKind = 'clear' | 'fog'
 
@@ -52,6 +55,9 @@ export class World {
   /** 子地图三维占位场景；进入时隐藏主场景物件，退出后恢复 */
   private subGroup: THREE.Group | null = null
   private savedVisibility: [THREE.Object3D, boolean][] = []
+  /** 地标 GLB 加载器与缓存（共享源场景，挂载时克隆） */
+  private landmarkLoader = new GLTFLoader()
+  private landmarkCache = new Map<string, THREE.Group>()
 
   private ambient!: THREE.AmbientLight
   private hemi!: THREE.HemisphereLight
@@ -328,56 +334,104 @@ export class World {
     })
   }
 
-  /** 按点位类型补充简化地标体块：电视塔 / 缝山针 / 影视城牌坊 */
+  /** 按点位挂载精细地标 GLB；加载失败时保留对应程序化占位体块 */
   private buildLandmarks() {
     SPOTS.forEach((spot) => {
       const [x, z] = spot.position
       const baseY = heightAt(x, z)
-      if (spot.id === 'longyuanhu') this.tvTower(x, z, baseY)
-      else if (spot.id === 'fengshanzhen') this.needle(x, z, baseY)
-      else if (spot.id === 'filmcity') this.gate(x, z, baseY)
+      const holder = new THREE.Group()
+      holder.position.set(x, baseY, z)
+      this.scene.add(holder)
+
+      const placeholder = new THREE.Group()
+      placeholder.userData.isPlaceholder = true
+      if (spot.id === 'longyuanhu') this.tvTower(placeholder)
+      else if (spot.id === 'fengshanzhen') this.needle(placeholder)
+      else if (spot.id === 'filmcity') this.gate(placeholder)
+      holder.add(placeholder)
+
+      this.mountLandmark(spot, holder, 0.7)
     })
   }
 
-  /** 龙源湖电视塔：塔身 + 观景球 + 天线 */
-  private tvTower(x: number, z: number, baseY: number) {
+  /** 龙源湖电视塔占位：塔身 + 观景球 + 天线（局部坐标） */
+  private tvTower(g: THREE.Group) {
     const mat = new THREE.MeshStandardMaterial({ color: 0x8fa3bd, roughness: 0.8 })
     const body = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.6, 9, 8), mat)
-    body.position.set(x, baseY + 4.5, z)
+    body.position.set(0, 4.5, 0)
     body.castShadow = true
     const ball = new THREE.Mesh(
       new THREE.SphereGeometry(0.9, 12, 10),
       new THREE.MeshStandardMaterial({ color: 0x4ea1ff, roughness: 0.6 }),
     )
-    ball.position.set(x, baseY + 9.4, z)
+    ball.position.set(0, 9.4, 0)
     const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2, 6), mat)
-    antenna.position.set(x, baseY + 11, z)
-    this.scene.add(body, ball, antenna)
+    antenna.position.set(0, 11, 0)
+    g.add(body, ball, antenna)
   }
 
-  /** 缝山针：倾斜钢针 + 尖顶 */
-  private needle(x: number, z: number, baseY: number) {
+  /** 缝山针占位：倾斜钢针 + 尖顶（局部坐标） */
+  private needle(g: THREE.Group) {
     const mat = new THREE.MeshStandardMaterial({ color: 0xd8dde3, roughness: 0.5, metalness: 0.3 })
     const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, 7, 6), mat)
     rod.rotation.z = 0.35
-    rod.position.set(x, baseY + 3.2, z)
+    rod.position.set(0, 3.2, 0)
     rod.castShadow = true
     const tip = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.9, 6), mat)
-    tip.position.set(x + 1.1, baseY + 6.6, z)
-    this.scene.add(rod, tip)
+    tip.position.set(1.1, 6.6, 0)
+    g.add(rod, tip)
   }
 
-  /** 影视城牌坊：双柱 + 横梁 */
-  private gate(x: number, z: number, baseY: number) {
+  /** 影视城牌坊占位：双柱 + 横梁（局部坐标） */
+  private gate(g: THREE.Group) {
     const mat = new THREE.MeshStandardMaterial({ color: 0xa8543f, roughness: 0.85 })
     const colL = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 3, 8), mat)
-    colL.position.set(x - 1.6, baseY + 1.5, z)
+    colL.position.set(-1.6, 1.5, 0)
     const colR = colL.clone()
-    colR.position.x = x + 1.6
+    colR.position.x = 1.6
     const beam = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.6, 0.5), mat)
-    beam.position.set(x, baseY + 3, z)
+    beam.position.set(0, 3, 0)
     beam.castShadow = true
-    this.scene.add(colL, colR, beam)
+    g.add(colL, colR, beam)
+  }
+
+  /**
+   * 挂载地标 GLB：缓存命中直接克隆；异步加载成功后移除占位并放入模型，
+   * 失败则保留调用方已加入的程序化占位作为回退。
+   */
+  private mountLandmark(spot: SpotConfig, parent: THREE.Group, scale: number) {
+    if (!LANDMARK_GLBS.has(spot.id)) return
+    const attach = (src: THREE.Group) => {
+      parent.children
+        .filter((c) => c.userData.isPlaceholder)
+        .forEach((c) => parent.remove(c))
+      const clone = src.clone()
+      clone.userData.sharedAsset = true
+      clone.scale.setScalar(scale)
+      clone.traverse((o) => {
+        const m = o as THREE.Mesh
+        if (m.isMesh) {
+          m.castShadow = true
+          m.receiveShadow = true
+        }
+      })
+      parent.add(clone)
+    }
+    const cached = this.landmarkCache.get(spot.id)
+    if (cached) {
+      attach(cached)
+      return
+    }
+    this.landmarkLoader.load(
+      `/models/landmarks/${spot.id}.glb`,
+      (gltf) => {
+        const root = gltf.scene
+        this.landmarkCache.set(spot.id, root)
+        attach(root)
+      },
+      undefined,
+      () => console.warn('[landmark] GLB fallback to placeholder:', spot.id),
+    )
   }
 
   /** 与景点/沙盘点位距离过近则避让，避免压住标记；沙盘展台范围大，单独放大避让半径 */
@@ -632,10 +686,21 @@ export class World {
   }
 
   /** 退出子地图：拆除占位场景并恢复主场景可见性 */
+  /** 沿祖先链判断是否属于 GLB 共享资源子树（缓存复用，退出时不释放几何/材质） */
+  private isSharedAsset(o: THREE.Object3D): boolean {
+    let cur: THREE.Object3D | null = o
+    while (cur) {
+      if (cur.userData?.sharedAsset) return true
+      cur = cur.parent
+    }
+    return false
+  }
+
   hideSubMap() {
     if (this.subGroup) {
       this.scene.remove(this.subGroup)
       this.subGroup.traverse((o) => {
+        if (this.isSharedAsset(o)) return
         const mesh = o as THREE.Mesh
         if (mesh.geometry) mesh.geometry.dispose()
         const mat = mesh.material as THREE.Material | THREE.Material[] | undefined
@@ -710,6 +775,9 @@ export class World {
 
   /** 子地图中心占位地标：按点位类别分别用山体 / 湖面 / 牌坊 / 微缩体块群表达 */
   private addSubMapLandmark(g: THREE.Group, spot: SpotConfig) {
+    const ph = new THREE.Group()
+    ph.userData.isPlaceholder = true
+    g.add(ph)
     const cat = spot.category
     if (cat === '山水景区') {
       const m1 = new THREE.Mesh(
@@ -722,7 +790,7 @@ export class World {
         new THREE.MeshStandardMaterial({ color: 0x6d8a5e, roughness: 1 }),
       )
       m2.position.set(2, 2, -1.5)
-      g.add(m1, m2)
+      ph.add(m1, m2)
     } else if (cat === '城市公园') {
       const lake = new THREE.Mesh(
         new THREE.CircleGeometry(2.6, 24),
@@ -735,7 +803,7 @@ export class World {
         new THREE.MeshStandardMaterial({ color: 0x3f7d4a }),
       )
       isl.position.set(0, 0.7, 0)
-      g.add(lake, isl)
+      ph.add(lake, isl)
     } else if (cat === '城市地标') {
       const red = new THREE.MeshStandardMaterial({ color: 0xa8543f, roughness: 0.85 })
       const c1 = new THREE.Mesh(new THREE.BoxGeometry(0.5, 3, 0.5), red)
@@ -744,7 +812,7 @@ export class World {
       c2.position.x = 2
       const beam = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.7, 0.6), red)
       beam.position.y = 3
-      g.add(c1, c2, beam)
+      ph.add(c1, c2, beam)
     } else {
       let seed = 3
       const rand = () => {
@@ -756,9 +824,11 @@ export class World {
         const h = 0.5 + rand() * 1.6
         const b = new THREE.Mesh(new THREE.BoxGeometry(1, h, 1), mm)
         b.position.set(-3 + rand() * 6, h / 2, -2 + rand() * 4)
-        g.add(b)
+        ph.add(b)
       }
     }
+    // 有精细 GLB 的点位：加载成功后替换类别占位
+    this.mountLandmark(spot, g, 0.8)
   }
 
   update(dt = 0.016) {
