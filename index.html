@@ -41,8 +41,8 @@
       #hud .top small { display: block; font-size: 12px; opacity: .6; letter-spacing: 0; margin-top: 4px; }
       #hud .actions { position: absolute; top: 14px; right: 16px; display: flex; gap: 10px; pointer-events: auto; }
       #hud .actions button { padding: 8px 14px; border: none; border-radius: 8px; background: #1c2c42cc; color: #e8eef7; cursor: pointer; }
-      #settings-menu { position: absolute; top: 100%; right: 0; margin-top: 10px; display: flex; flex-direction: column; gap: 8px; min-width: 158px; background: #142236ee; border-radius: 12px; padding: 12px; z-index: 13; }
-      #settings-menu button { width: 100%; text-align: left; }
+      #settings-menu { position: fixed; top: 62px; right: 16px; margin-top: 0; display: flex; flex-direction: column; gap: 8px; min-width: 158px; max-height: calc(100vh - 80px); overflow-y: auto; background: #142236ee; border-radius: 12px; padding: 12px; z-index: 13; }
+      #settings-menu button { width: 100%; text-align: left; background: #1c2c42; }
       #spot-list { position: absolute; left: 16px; top: 70px; width: 210px; background: #142236cc; border-radius: 12px; padding: 12px; pointer-events: auto; }
       #spot-list h4 { font-size: 14px; margin-bottom: 10px; }
       #spot-list ul { list-style: none; }
@@ -77,6 +77,21 @@
       #joystick { position: absolute; left: 34px; bottom: 34px; width: 110px; height: 110px; margin: 0; display: none; border: 2px solid rgba(255, 255, 255, .35); border-radius: 50%; background: rgba(255, 255, 255, .08); pointer-events: none; z-index: 12; }
       #joy-knob { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(255, 255, 255, .55); }
 
+      /* 右侧跳跃键（触屏，等效空格） */
+      #btn-jump {
+        position: absolute; right: 24px; top: 52%; transform: translateY(-50%);
+        width: 74px; height: 74px; border-radius: 50%;
+        border: 2px solid rgba(255, 255, 255, .45); background: rgba(20, 34, 54, .55);
+        color: #fff; font-size: 18px; letter-spacing: 2px;
+        display: none; align-items: center; justify-content: center;
+        pointer-events: auto; z-index: 12; touch-action: manipulation;
+        user-select: none; -webkit-tap-highlight-color: transparent;
+      }
+      #btn-jump:active { background: rgba(78, 161, 255, .7); transform: translateY(-50%) scale(.94); }
+      @media (hover: none), (pointer: coarse), (max-width: 900px), (max-height: 520px) {
+        #btn-jump { display: flex; }
+      }
+
       /* 竖屏引导：触屏竖屏时提示横屏 */
       #rotate-hint { position: absolute; inset: 0; z-index: 50; background: linear-gradient(160deg, #0e1726, #1b2f4a); display: none; flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center; padding: 24px; }
       #rotate-hint.show { display: flex; }
@@ -98,7 +113,7 @@
 
         #hud .top { font-size: 15px; }
         #hud .actions button { padding: 6px 10px; font-size: 13px; }
-        #settings-menu { min-width: 138px; padding: 10px; gap: 6px; max-height: calc(100vh - 120px); overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+        #settings-menu { min-width: 138px; padding: 10px; gap: 6px; max-height: calc(100vh - 80px); overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
         #settings-menu button { min-height: 40px; }
         /* 景点列表：限高 + 内部滚动，避开左下摇杆，底部条目不再被裁 */
         #spot-list {
@@ -189,6 +204,7 @@
         </div>
         <div id="crosshair"></div>
         <div id="joystick"><div id="joy-knob"></div></div>
+        <button id="btn-jump" aria-label="跳跃">跳</button>
         <div id="hint">W/S 前后 · A/D 平移 · Shift 奔跑 · Space 跳跃 · V 切换视角 · T 时段 · N 天气 · 拖拽环绕 · ~ 隐藏鼠标 · 点击景点查看</div>
       </div>
 

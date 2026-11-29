@@ -428,15 +428,27 @@ btnSettings.addEventListener('click', (e) => {
   e.stopPropagation()
   settingsMenu.classList.toggle('hidden')
 })
-document.addEventListener('click', (e) => {
-  const target = e.target as Node
-  if (
-    !settingsMenu.classList.contains('hidden') &&
-    !settingsMenu.contains(target) &&
-    target !== btnSettings
-  ) {
-    settingsMenu.classList.add('hidden')
-  }
+// 用 pointerdown 捕获阶段关闭：3D 画布的 touchstart 会 preventDefault，click 不会合成
+document.addEventListener(
+  'pointerdown',
+  (e) => {
+    const target = e.target as Node
+    if (
+      !settingsMenu.classList.contains('hidden') &&
+      !settingsMenu.contains(target) &&
+      target !== btnSettings
+    ) {
+      settingsMenu.classList.add('hidden')
+    }
+  },
+  true,
+)
+
+/* ---------- 触屏跳跃键（等效空格） ---------- */
+const btnJump = $<HTMLButtonElement>('btn-jump')
+btnJump.addEventListener('pointerdown', (e) => {
+  e.preventDefault()
+  player?.requestJump()
 })
 
 window.addEventListener('keydown', (e) => {

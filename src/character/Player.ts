@@ -57,6 +57,7 @@ export class Player {
   private legR!: THREE.Mesh
   private pack!: THREE.Mesh
   private walkPhase = 0
+  private jumpRequested = false
   /** 第一人称可见手臂（相机子节点，仅 first 档显示） */
   private fpArms!: THREE.Group
   private fpArmL!: THREE.Group
@@ -106,6 +107,11 @@ export class Player {
     this.joyKnob = document.getElementById('joy-knob') ?? undefined
     this.bindInput()
     this.loadModel()
+  }
+
+  /** 触屏跳跃键入口：仅在地面时接受，避免落地后排队自动起跳 */
+  public requestJump() {
+    if (this.onGround) this.jumpRequested = true
   }
 
   /** 异步加载 GLB 角色模型；成功后替换程序化占位，失败则保留占位回退 */
@@ -301,7 +307,7 @@ export class Player {
     const el = target as HTMLElement | null
     if (!el || typeof el.closest !== 'function') return false
     return !!el.closest(
-      '#spot-list, #info-panel, #settings-menu, #hud .actions, #submap, .screen, #rotate-hint',
+      '#spot-list, #info-panel, #settings-menu, #hud .actions, #submap, .screen, #rotate-hint, #btn-jump',
     )
   }
 
@@ -481,9 +487,10 @@ export class Player {
     this.resolveCollisions(obstacles)
 
     // 跳跃物理：起跳后受重力回落，落到地形高度即停止
-    if (this.keys.has('Space') && this.onGround) {
+    if ((this.keys.has('Space') || this.jumpRequested) && this.onGround) {
       this.vy = JUMP_SPEED
       this.onGround = false
+      this.jumpRequested = false
     }
     this.vy -= GRAVITY * dt
     this.yOffset += this.vy * dt
