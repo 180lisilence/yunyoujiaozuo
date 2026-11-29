@@ -293,7 +293,17 @@ export class Player {
     this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.003, -1.35, 1.35)
   }
 
+  /** 触摸是否落在需要点击的 UI 上：是则不拦截默认行为，否则列表/按钮点不动 */
+  private isUiTouch(target: EventTarget | null): boolean {
+    const el = target as HTMLElement | null
+    if (!el || typeof el.closest !== 'function') return false
+    return !!el.closest(
+      '#spot-list, #info-panel, #settings-menu, #hud .actions, #submap, .screen, #rotate-hint',
+    )
+  }
+
   private onTouchStart = (e: TouchEvent) => {
+    if (this.isUiTouch(e.target)) return
     e.preventDefault()
     const split = window.innerWidth * 0.45
     for (const t of Array.from(e.changedTouches)) {
@@ -310,6 +320,7 @@ export class Player {
   }
 
   private onTouchMove = (e: TouchEvent) => {
+    if (this.isUiTouch(e.target)) return
     e.preventDefault()
     for (const t of Array.from(e.changedTouches)) {
       if (t.identifier === this.joyId) {

@@ -48,6 +48,9 @@
       #spot-list ul { list-style: none; }
       #spot-list li { padding: 8px 10px; border-radius: 8px; font-size: 13px; cursor: pointer; margin-bottom: 6px; background: #1c2c42; }
       #spot-list li.checked { border-left: 3px solid #52d98a; }
+      /* 触屏可点区域：避免浏览器把点击当成缩放手势 */
+      #spot-list, #spot-list li, #info-panel, #hud .actions button, #settings-menu button,
+      .card, .btn, .close { touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; }
       #spot-list li .tag { display: inline-block; font-size: 11px; opacity: .6; margin-left: 6px; }
       #info-panel { position: absolute; right: 16px; bottom: 24px; width: 280px; background: #142236ee; border-radius: 14px; padding: 18px; pointer-events: auto; }
       #info-panel h3 { margin-bottom: 8px; }
