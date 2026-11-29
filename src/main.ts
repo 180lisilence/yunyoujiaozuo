@@ -53,23 +53,48 @@ function detectTouchDevice() {
   )
 }
 const portraitMq = window.matchMedia('(orientation: portrait)')
+
+/**
+ * 竖屏判定：以实时视口宽高比为事实基准（最可靠，iOS/Android 均更新）；
+ * 视口尚未就绪时才退回方向媒体查询。不与 mq.matches 做 OR，避免媒体查询
+ * 滞后/陈旧状态把横屏误判成竖屏、遮罩撤不掉。
+ */
+function isPortrait(): boolean {
+  const w = window.innerWidth
+  const h = window.innerHeight
+  if (w > 0 && h > 0) return h > w
+  return portraitMq.matches
+}
+
 function updateRotateHint() {
   const hint = $('rotate-hint')
   if (!hint) return
-  // 优先方向媒体查询（布局更新后触发），尺寸比较兜底；避免 orientationchange 瞬间读到旧视口
-  const portrait = portraitMq.matches || window.innerHeight > window.innerWidth
-  hint.classList.toggle('show', detectTouchDevice() && portrait)
+  hint.classList.toggle('show', detectTouchDevice() && isPortrait())
 }
+
+let orientTimer = 0
+/** resize 防抖；旋转后视口重排滞后，延时多次刷新遮罩与画布尺寸兜底 */
+function scheduleRotateUpdate() {
+  updateRotateHint()
+  window.clearTimeout(orientTimer)
+  orientTimer = window.setTimeout(updateRotateHint, 120)
+}
+
 portraitMq.addEventListener('change', updateRotateHint)
-window.addEventListener('resize', updateRotateHint)
+window.addEventListener('resize', scheduleRotateUpdate)
 window.addEventListener('orientationchange', () => {
   updateRotateHint()
-  // 视口重排有延迟，延时二次刷新遮罩并重排渲染尺寸兜底
-  window.setTimeout(() => {
-    updateRotateHint()
-    world?.resize()
-  }, 250)
+  // 视口重排有延迟：100/300/600ms 三次刷新遮罩并重排渲染尺寸兜底
+  ;[100, 300, 600].forEach((ms) =>
+    window.setTimeout(() => {
+      updateRotateHint()
+      world?.resize()
+    }, ms),
+  )
 })
+if (screen.orientation && typeof screen.orientation.addEventListener === 'function') {
+  screen.orientation.addEventListener('change', scheduleRotateUpdate)
+}
 updateRotateHint()
 
 /* ---------- 启动页 ---------- */
