@@ -536,8 +536,8 @@ def build_accessories(a, arm, cloth, accent, skin, hair, shoe, white, dark, lowe
                       bevel=0.02, subsurf=1)
         attach(pocket, arm, "spine")
         # 斜挎带 + 黄包
-        strap = rbox("strap", (0.09, 0.190, 1.44), (0.030, 0.014, 0.56), dark,
-                     bevel=0.006, subsurf=0)
+        strap = rbox("strap", (0.10, 0.190, 1.50), (0.026, 0.012, 0.46), dark,
+                     bevel=0.005, subsurf=0)
         strap.rotation_euler.y = math.radians(19)
         attach(strap, arm, "spine")
         bag = rbox("bag", (-0.238, 0.145, 1.150), (0.175, 0.105, 0.215), accent,
