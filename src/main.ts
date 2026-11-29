@@ -46,17 +46,30 @@ function saveChecked(set: Set<string>) {
 let checked = loadChecked()
 
 /* ---------- 竖屏横屏引导：仅触屏竖屏时显示遮罩 ---------- */
-const isTouchDevice =
-  window.matchMedia('(pointer: coarse)').matches ||
-  (navigator.maxTouchPoints > 0 && 'ontouchstart' in window)
+function detectTouchDevice() {
+  return (
+    window.matchMedia('(pointer: coarse)').matches ||
+    (navigator.maxTouchPoints > 0 && 'ontouchstart' in window)
+  )
+}
+const portraitMq = window.matchMedia('(orientation: portrait)')
 function updateRotateHint() {
   const hint = $('rotate-hint')
   if (!hint) return
-  const portrait = window.innerHeight > window.innerWidth
-  hint.classList.toggle('show', isTouchDevice && portrait)
+  // 优先方向媒体查询（布局更新后触发），尺寸比较兜底；避免 orientationchange 瞬间读到旧视口
+  const portrait = portraitMq.matches || window.innerHeight > window.innerWidth
+  hint.classList.toggle('show', detectTouchDevice() && portrait)
 }
+portraitMq.addEventListener('change', updateRotateHint)
 window.addEventListener('resize', updateRotateHint)
-window.addEventListener('orientationchange', updateRotateHint)
+window.addEventListener('orientationchange', () => {
+  updateRotateHint()
+  // 视口重排有延迟，延时二次刷新遮罩并重排渲染尺寸兜底
+  window.setTimeout(() => {
+    updateRotateHint()
+    world?.resize()
+  }, 250)
+})
 updateRotateHint()
 
 /* ---------- 启动页 ---------- */
