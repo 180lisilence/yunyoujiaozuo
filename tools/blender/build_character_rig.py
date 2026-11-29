@@ -177,6 +177,8 @@ BONES = [
     ("armR", (0.310, 0, 1.74), (0.310, 0, 1.16), "spine"),
     ("legL", (-0.115, 0, 1.08), (-0.115, 0, 0.10), "hips"),
     ("legR", (0.115, 0, 1.08), (0.115, 0, 0.10), "hips"),
+    ("footL", (-0.115, 0, 0.10), (-0.115, 0.165, 0.055), "legL"),
+    ("footR", (0.115, 0, 0.10), (0.115, 0.165, 0.055), "legR"),
 ]
 
 
@@ -257,6 +259,8 @@ def build_actions(arm):
         ("walk", lambda: (
             _key_rot(arm, "legL", walk_f, [0, 0.52, 0, -0.52, 0]),
             _key_rot(arm, "legR", walk_f, [0, -0.52, 0, 0.52, 0]),
+            _key_rot(arm, "footL", walk_f, [0, -0.40, 0, 0.30, 0]),
+            _key_rot(arm, "footR", walk_f, [0, 0.30, 0, -0.40, 0]),
             _key_rot(arm, "armL", walk_f, [0, -0.34, 0, 0.34, 0]),
             _key_rot(arm, "armR", walk_f, [0, 0.34, 0, -0.34, 0]),
             _key_rot(arm, "spine", walk_f, [0.05, 0.075, 0.05, 0.075, 0.05]),
@@ -266,6 +270,8 @@ def build_actions(arm):
         ("run", lambda: (
             _key_rot(arm, "legL", run_f, [0, 0.8, 0, -0.8, 0]),
             _key_rot(arm, "legR", run_f, [0, -0.8, 0, 0.8, 0]),
+            _key_rot(arm, "footL", run_f, [0, -0.55, 0, 0.45, 0]),
+            _key_rot(arm, "footR", run_f, [0, 0.45, 0, -0.55, 0]),
             _key_rot(arm, "armL", run_f, [0, -0.62, 0, 0.62, 0]),
             _key_rot(arm, "armR", run_f, [0, 0.62, 0, -0.62, 0]),
             _key_rot(arm, "spine", run_f, [0.12, 0.16, 0.12, 0.16, 0.12]),
@@ -275,6 +281,8 @@ def build_actions(arm):
         ("jump", lambda: (
             _key_rot(arm, "legL", jump_f, [0, -0.55, -0.25, 0]),
             _key_rot(arm, "legR", jump_f, [0, -0.4, -0.25, 0]),
+            _key_rot(arm, "footL", jump_f, [0, 0.28, 0.32, 0]),
+            _key_rot(arm, "footR", jump_f, [0, 0.22, 0.32, 0]),
             _key_rot(arm, "armL", jump_f, [0, -0.95, -0.7, 0]),
             _key_rot(arm, "armR", jump_f, [0, -0.95, -0.7, 0]),
             _key_rot(arm, "spine", jump_f, [0.05, -0.08, -0.04, 0.05]),
@@ -405,6 +413,7 @@ def build(a):
 
     # ---- 腿 ----
     for side, sx, bone in (("L", -0.115, "legL"), ("R", 0.115, "legR")):
+        foot_bone = f"foot{side}"
         if a.role == "traveler":
             pant = loft(f"pant{side}", [
                 (1.16, 0.126, 0.126, 0.0),
@@ -457,26 +466,26 @@ def build(a):
             # 运动鞋：外底 / 中底 / 鞋面 / 包头 / 后跟 / 鞋舌 / 鞋带
             outsole = rbox(f"outsole{side}", (sx, 0.058, 0.011), (0.163, 0.328, 0.022),
                            dark, bevel=0.010, subsurf=1)
-            attach(outsole, arm, bone)
+            attach(outsole, arm, foot_bone)
             mid = rbox(f"midsole{side}", (sx, 0.058, 0.036), (0.160, 0.322, 0.034),
                        sole, bevel=0.014, subsurf=1)
-            attach(mid, arm, bone)
+            attach(mid, arm, foot_bone)
             sneaker = rbox(f"sneaker{side}", (sx, 0.050, 0.104), (0.152, 0.312, 0.104),
                            shoe, bevel=0.042, subsurf=1)
-            attach(sneaker, arm, bone)
+            attach(sneaker, arm, foot_bone)
             toe = rbox(f"toe{side}", (sx, 0.168, 0.086), (0.118, 0.072, 0.048),
                        white, bevel=0.016, subsurf=1)
-            attach(toe, arm, bone)
+            attach(toe, arm, foot_bone)
             heel = rbox(f"heel{side}", (sx, -0.068, 0.100), (0.128, 0.066, 0.058),
                         white, bevel=0.016, subsurf=1)
-            attach(heel, arm, bone)
+            attach(heel, arm, foot_bone)
             tongue = rbox(f"tongue{side}", (sx, 0.098, 0.152), (0.058, 0.030, 0.044),
                           white, bevel=0.010, subsurf=1)
-            attach(tongue, arm, bone)
+            attach(tongue, arm, foot_bone)
             for i, lz in enumerate((0.132, 0.148)):
                 lace = rbox(f"lace{side}{i}", (sx, 0.128, lz), (0.082, 0.052, 0.008),
                             white, bevel=0.003, subsurf=0)
-                attach(lace, arm, bone)
+                attach(lace, arm, foot_bone)
 
     build_head(a, arm, skin, hair, white, dark, blush, lip)
     build_accessories(a, arm, cloth, accent, skin, hair, shoe, white, dark, lower)
@@ -771,4 +780,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+
 
