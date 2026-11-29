@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { SPOTS, type SpotConfig } from '../data/spots'
+import { modelUrl } from '../config/assets'
 import { grassTexture, roadTexture, wallTexture, waterTexture } from '../textures/TextureFactory'
 import { heightAt } from './terrain'
 import type { Obstacle } from '../character/Player'
@@ -423,7 +424,7 @@ export class World {
       return
     }
     this.landmarkLoader.load(
-      `/models/landmarks/${spot.id}.glb`,
+      modelUrl(`/models/landmarks/${spot.id}.glb`),
       (gltf) => {
         const root = gltf.scene
         this.landmarkCache.set(spot.id, root)
