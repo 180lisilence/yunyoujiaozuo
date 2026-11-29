@@ -1,8 +1,15 @@
 /**
- * 音频最小闭环（占位实现，无外部音频素材）：
- * - BGM：WebAudio 程序化持续氛围双音，首次用户交互后启动。
- * - 点位讲解：进入/打开点位时播放上行提示音（占位，后续替换真人讲解音频）。
+ * 音频闭环：
+ * - BGM：优先播放授权真人音频（setBgmTrack 挂载 URL，循环）；未挂载时回退
+ *   WebAudio 程序化持续氛围双音。
+ * - 点位讲解：playNarration 按点位 id 加载真人讲解音频；素材缺失或加载失败
+ *   自动回退上行提示音（chime）。
  * - 静音开关；子地图进出暂停 / 恢复 BGM。
+ *
+ * 授权素材约定：
+ *   BGM       -> /audio/bgm.mp3（setBgmTrack('/audio/bgm.mp3')）
+ *   点位讲解  -> /audio/narration/{spotId}.mp3
+ * 素材就位前无需改动主流程，全部走程序化占位回退。
  */
 
 class AudioManager {
@@ -12,6 +19,11 @@ class AudioManager {
   private bgmNodes: OscillatorNode[] = []
   private started = false
   private muted = false
+
+  /** 授权真人 BGM 轨道；为空时使用程序化氛围音 */
+  private bgmAudio: HTMLAudioElement | null = null
+  /** 当前点位讲解音频；切换点位时停止上一段 */
+  private narrationAudio: HTMLAudioElement | null = null
 
   private ensure(): AudioContext | null {
     if (typeof window === 'undefined') return null
@@ -36,9 +48,14 @@ class AudioManager {
   }
 
   private startBgm() {
-    if (this.started || !this.ctx || !this.bgmGain) return
+    if (this.started) return
     this.started = true
-    // 柔和持续双音氛围垫底（占位 BGM）
+    // 已挂载授权 BGM 音频：交给 <audio> 循环播放
+    if (this.bgmAudio) {
+      this.bgmAudio.play().catch(() => {})
+      return
+    }
+    // 无授权素材：柔和持续双音氛围垫底（占位 BGM）
     ;[220, 330].forEach((freq) => {
       const osc = this.ctx!.createOscillator()
       osc.type = 'sine'
@@ -50,6 +67,37 @@ class AudioManager {
       osc.start()
       this.bgmNodes.push(osc)
     })
+  }
+
+  /**
+   * 挂载授权真人 BGM 轨道；传 null 或不传则回退程序化氛围音。
+   * 素材就位后在启动处调用：audio.setBgmTrack('/audio/bgm.mp3')
+   */
+  setBgmTrack(url: string | null = null) {
+    if (this.bgmAudio) {
+      this.bgmAudio.pause()
+      this.bgmAudio = null
+    }
+    if (!url) return
+    const a = new Audio()
+    a.src = url
+    a.loop = true
+    a.volume = 0.5
+    this.bgmAudio = a
+    if (this.started) a.play().catch(() => {})
+  }
+
+  /** 点位真人讲解：按点位 id 加载；素材缺失/失败回退提示音 */
+  playNarration(spotId: string) {
+    const url = `/audio/narration/${spotId}.mp3`
+    const a = new Audio()
+    a.src = url
+    a.volume = 1
+    const onFail = () => this.playChime()
+    a.addEventListener('error', onFail, { once: true })
+    a.play().catch(onFail)
+    if (this.narrationAudio) this.narrationAudio.pause()
+    this.narrationAudio = a
   }
 
   /** 点位讲解占位：上行两音提示 */
@@ -78,20 +126,24 @@ class AudioManager {
     if (this.ctx && this.master) {
       this.master.gain.setTargetAtTime(muted ? 0 : 1, this.ctx.currentTime, 0.05)
     }
+    if (this.bgmAudio) this.bgmAudio.volume = muted ? 0 : 0.5
+    if (this.narrationAudio) this.narrationAudio.volume = muted ? 0 : 1
   }
 
   get isMuted() {
     return this.muted
   }
 
-  /** 进入子地图：压低 BGM */
+  /** 进入子地图：压低 / 暂停 BGM */
   pauseBgm() {
     if (this.ctx && this.bgmGain) this.bgmGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.1)
+    if (this.bgmAudio) this.bgmAudio.pause()
   }
 
   /** 退出子地图：恢复 BGM */
   resumeBgm() {
     if (this.ctx && this.bgmGain) this.bgmGain.gain.setTargetAtTime(0.12, this.ctx.currentTime, 0.1)
+    if (this.bgmAudio) this.bgmAudio.play().catch(() => {})
   }
 }
 

@@ -81,6 +81,39 @@
       #rotate-hint h2 { font-size: 20px; letter-spacing: 2px; }
       #rotate-hint p { font-size: 14px; opacity: .7; line-height: 1.7; }
       @keyframes rotateHint { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(90deg); } }
+
+      /* ===== 响应式：窄宽 / 矮高横屏适配（手机横屏） ===== */
+      @media (max-width: 900px), (max-height: 520px) {
+        #screen-select h2 { font-size: 22px; margin-bottom: 6px; }
+        #screen-select .sub { margin-bottom: 16px; font-size: 12px; }
+        .cards { gap: 12px; }
+        .card { width: 150px; padding: 14px 12px; }
+        .card .avatar { width: 48px; height: 48px; margin-bottom: 8px; }
+        .card h3 { font-size: 15px; }
+        .card p { font-size: 12px; line-height: 1.5; }
+        .btn { margin-top: 16px; padding: 10px 24px; font-size: 14px; }
+
+        #hud .top { font-size: 15px; }
+        #hud .actions button { padding: 6px 10px; font-size: 13px; }
+        #settings-menu { min-width: 138px; padding: 10px; gap: 6px; }
+        #spot-list { width: 160px; padding: 10px; top: 60px; }
+        #spot-list h4 { font-size: 13px; margin-bottom: 8px; }
+        #spot-list li { padding: 6px 8px; font-size: 12px; margin-bottom: 5px; }
+        #info-panel { width: 230px; padding: 14px; }
+        #info-panel img#info-img { height: 100px; }
+        #info-panel p { font-size: 12px; }
+        #hint { font-size: 11px; bottom: 8px; }
+        #joystick { width: 92px; height: 92px; left: 20px; bottom: 20px; }
+        #joy-knob { width: 38px; height: 38px; margin: -19px 0 0 -19px; }
+      }
+
+      /* 极窄横屏：进一步压缩，避免面板与摇杆重叠 */
+      @media (max-width: 640px) {
+        .card { width: 132px; padding: 12px 10px; }
+        #spot-list { width: 140px; }
+        #info-panel { width: 200px; }
+        #settings-menu { min-width: 124px; }
+      }
     </style>
   </head>
   <body>

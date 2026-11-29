@@ -229,7 +229,7 @@ function renderSpotList() {
 function showInfo(spot: SpotConfig) {
   $('info-title').textContent = spot.name
   $('info-desc').textContent = spot.desc
-  audio.playChime()
+  audio.playNarration(spot.id)
   const img = $<HTMLImageElement>('info-img')
   if (spot.image) {
     img.src = spot.image
@@ -265,7 +265,7 @@ function enterSubMap(spot: SpotConfig) {
   markChecked(spot)
   world?.showSubMap(spot)
   audio.pauseBgm()
-  audio.playChime()
+  audio.playNarration(spot.id)
   $('submap-title').textContent = spot.name
   $('submap-desc').textContent = spot.desc
   const img = $<HTMLImageElement>('submap-img')
