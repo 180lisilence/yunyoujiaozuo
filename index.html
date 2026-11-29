@@ -98,11 +98,27 @@
 
         #hud .top { font-size: 15px; }
         #hud .actions button { padding: 6px 10px; font-size: 13px; }
-        #settings-menu { min-width: 138px; padding: 10px; gap: 6px; }
-        #spot-list { width: 160px; padding: 10px; top: 60px; }
-        #spot-list h4 { font-size: 13px; margin-bottom: 8px; }
-        #spot-list li { padding: 6px 8px; font-size: 12px; margin-bottom: 5px; }
-        #info-panel { width: 230px; padding: 14px; }
+        #settings-menu { min-width: 138px; padding: 10px; gap: 6px; max-height: calc(100% - 110px); overflow-y: auto; touch-action: pan-y; }
+        #settings-menu button { min-height: 40px; }
+        /* 景点列表：限高 + 内部滚动，避开左下摇杆，底部条目不再被裁 */
+        #spot-list {
+          width: 152px; padding: 8px; top: 52px;
+          max-height: calc(100% - 190px);
+          display: flex; flex-direction: column;
+          overscroll-behavior: contain;
+        }
+        #spot-list h4 { flex: 0 0 auto; font-size: 12px; margin-bottom: 6px; letter-spacing: 1px; }
+        #spot-list ul {
+          flex: 1 1 auto; overflow-y: auto; -webkit-overflow-scrolling: touch;
+          touch-action: pan-y; overscroll-behavior: contain;
+        }
+        #spot-list li {
+          min-height: 40px; display: flex; align-items: center; justify-content: space-between;
+          padding: 6px 8px; font-size: 12px; margin-bottom: 5px;
+        }
+        #spot-list li .tag { margin-left: 4px; font-size: 10px; }
+        #hint { display: none; }
+        #info-panel { width: 230px; padding: 14px; max-height: calc(100% - 120px); overflow-y: auto; touch-action: pan-y; }
         #info-panel img#info-img { height: 100px; }
         #info-panel p { font-size: 12px; }
         #hint { font-size: 11px; bottom: 8px; }
@@ -113,9 +129,16 @@
       /* 极窄横屏：进一步压缩，避免面板与摇杆重叠 */
       @media (max-width: 640px) {
         .card { width: 132px; padding: 12px 10px; }
-        #spot-list { width: 140px; }
+        #spot-list { width: 138px; max-height: calc(100% - 176px); }
         #info-panel { width: 200px; }
         #settings-menu { min-width: 124px; }
+      }
+
+      /* 触屏设备：隐藏键盘操作提示，加大点按热区 */
+      @media (hover: none) and (pointer: coarse) {
+        #hint { display: none; }
+        #spot-list li, #settings-menu button, #hud .actions button { min-height: 42px; }
+        #spot-list li { font-size: 13px; }
       }
     </style>
   </head>
