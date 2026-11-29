@@ -187,6 +187,8 @@ function enterGame() {
 
   renderSpotList()
   bindCanvasPick()
+  // 挂载静态 BGM 轨道；无授权素材时回退程序化氛围音
+  audio.setBgmTrack('/audio/bgm.wav')
   // 首次用户交互（点击/按键）解锁 AudioContext 并启动 BGM
   const unlockAudio = () => audio.unlock()
   window.addEventListener('pointerdown', unlockAudio, { once: true })
