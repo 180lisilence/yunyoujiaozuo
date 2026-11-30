@@ -3,6 +3,7 @@ import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { TilesRenderer } from '3d-tiles-renderer/three'
 import { SPOTS, type SpotConfig } from '../data/spots'
+import { LANDMARKS, type LandmarkCategory, type LandmarkConfig } from '../data/landmarks'
 import { modelUrl } from '../config/assets'
 import { grassTexture, roadTexture, wallTexture, waterTexture } from '../textures/TextureFactory'
 import { heightAt } from './terrain'
@@ -12,6 +13,48 @@ const GROUND_SIZE = 220
 const BOUND = 100
 /** 演示用一昼夜时长（秒） */
 const DAY_LENGTH = 120
+
+/** 地标分类色：山水青绿 / 城市蓝 / 人文金 / 红色工业红 / 文旅橙 */
+const LANDMARK_COLORS: Record<LandmarkCategory, number> = {
+  山水景区: 0x52d98a,
+  城市地标: 0x4ea1ff,
+  人文古建: 0xffd166,
+  红色工业: 0xff6b5a,
+  文旅园区: 0xff9a55,
+}
+const LANDMARK_CSS: Record<LandmarkCategory, string> = {
+  山水景区: '#52d98a',
+  城市地标: '#4ea1ff',
+  人文古建: '#ffd166',
+  红色工业: '#ff6b5a',
+  文旅园区: '#ff9a55',
+}
+
+/** 远距离保留名称的核心地标；其余标签只在走近后出现，避免全域视图文字堆叠 */
+const MAJOR_LANDMARK_IDS = new Set([
+  'datongma',
+  'renminjinianta',
+  'guangbodianshita',
+  'kuafuzhuri',
+  'jiaozuomuseum',
+  'taijisports',
+  'nanshuibeidiao',
+  'senlindongwuyuan',
+  'fenglinxia',
+  'qinglongxia',
+  'chenjiagou',
+  'jiayingguan',
+  'rongrongsi',
+  'yueshansi',
+  'xidajing',
+  'hanyulingyuan',
+  'laojiamogou',
+  'yidoushuicun',
+  'huaifukonglong',
+  'chengxiang',
+  'mixue',
+  'qixian',
+])
 /** 已提供精细 GLB / 3D Tiles 的点位 id */
 const LANDMARK_GLBS = new Set([
   'filmcity',
@@ -36,6 +79,9 @@ export class World {
   private container: HTMLElement
   private markers = new Map<string, THREE.Group>()
   private pickables: THREE.Object3D[] = []
+  /** 地标图层：标记组 + 需要按距离控制显隐的文字标签 */
+  private landmarkMarkers: { group: THREE.Group; label: THREE.Sprite; major: boolean }[] = []
+  private labelTick = 0
   private obstacles: Obstacle[] = []
   private waters: {
     mesh: THREE.Mesh
@@ -243,6 +289,7 @@ export class World {
       const z = (rand() - 0.5) * 180
       if (this.nearRoad(x, z)) continue
       if (this.nearSpot(x, z)) continue
+      if (this.nearLandmark(x, z)) continue
       const h = 3 + rand() * 13
       const w = 4 + rand() * 6
       const d = 4 + rand() * 6
@@ -278,6 +325,7 @@ export class World {
 
     const addTree = (x: number, z: number) => {
       if (this.nearSpot(x, z)) return
+      if (this.nearLandmark(x, z)) return
       // 路口交叉处留空，避免行道树挤在十字路口
       if (Math.abs(x) < 10 && Math.abs(z) < 10) return
       if (this.nearRoad(x, z)) return
@@ -465,6 +513,15 @@ export class World {
     })
   }
 
+  /** 新地标标记也参与建筑/树木避让，避免体块压住点位 */
+  private nearLandmark(x: number, z: number): boolean {
+    return LANDMARKS.some((l) => {
+      const dx = l.position[0] - x
+      const dz = l.position[1] - z
+      return dx * dx + dz * dz < 2.6 * 2.6
+    })
+  }
+
   /** 在某条道路上取一个随机点：vertical 固定 x 沿路走，否则固定 z */
   private randomRoadPoint(rand: () => number): [number, number] {
     const vertical = rand() > 0.5
@@ -603,7 +660,7 @@ export class World {
   }
 
   /** 生成参与深度遮挡的文字标签 Sprite：被建筑挡住时正确隐藏，不再穿透模型显示 */
-  private makeLabelSprite(text: string, fontSize = 13): THREE.Sprite {
+  private makeLabelSprite(text: string, fontSize = 13, accent = '#4ea1ff', scale = 0.011): THREE.Sprite {
     const padX = 12
     const padY = 8
     const cv = document.createElement('canvas')
@@ -615,8 +672,10 @@ export class World {
     ctx = cv.getContext('2d')!
     ctx.font = `bold ${fontSize}px "Microsoft YaHei", sans-serif`
     ctx.textBaseline = 'middle'
-    ctx.fillStyle = 'rgba(10,18,30,.55)'
+    ctx.fillStyle = 'rgba(10,18,30,.62)'
     ctx.fillRect(0, 0, cv.width, cv.height)
+    ctx.fillStyle = accent
+    ctx.fillRect(0, 0, 3, cv.height)
     ctx.fillStyle = '#e8eef7'
     ctx.fillText(text, padX, cv.height / 2)
     const tex = new THREE.CanvasTexture(cv)
@@ -628,8 +687,9 @@ export class World {
       depthWrite: false,
     })
     const sprite = new THREE.Sprite(mat)
-    const s = 0.011
-    sprite.scale.set(cv.width * s, cv.height * s, 1)
+    sprite.userData.baseScaleX = cv.width * scale
+    sprite.userData.baseScaleY = cv.height * scale
+    sprite.scale.set(cv.width * scale, cv.height * scale, 1)
     return sprite
   }
 
@@ -669,6 +729,102 @@ export class World {
 
   getMarker(id: string): THREE.Group | undefined {
     return this.markers.get(id)
+  }
+
+  /** 新地标：细杆 + 分类图标 + 彩色标签，点击可定位并打开图鉴卡 */
+  addLandmarkMarker(landmark: LandmarkConfig) {
+    const [x, z] = landmark.position
+    const baseY = heightAt(x, z)
+    const color = LANDMARK_COLORS[landmark.category]
+    const group = new THREE.Group()
+    group.position.set(x, baseY, z)
+
+    // 地面光环：全域俯瞰时也能看清点位分布
+    const halo = new THREE.Mesh(
+      new THREE.CircleGeometry(0.85, 20),
+      new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
+    )
+    halo.rotation.x = -Math.PI / 2
+    halo.position.y = 0.03
+    group.add(halo)
+
+    const stem = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.09, 0.12, 1.55, 6),
+      new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.65 }),
+    )
+    stem.position.y = 0.78
+    group.add(stem)
+
+    const iconMat = new THREE.MeshStandardMaterial({
+      color,
+      emissive: color,
+      emissiveIntensity: 0.32,
+      roughness: 0.45,
+      metalness: 0.05,
+    })
+    let icon: THREE.Mesh
+    if (landmark.category === '山水景区') {
+      icon = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.95, 5), iconMat)
+      icon.position.y = 2.0
+    } else if (landmark.category === '城市地标') {
+      icon = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.95, 0.42), iconMat)
+      icon.position.y = 2.0
+    } else if (landmark.category === '人文古建') {
+      icon = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.55, 4), iconMat)
+      icon.position.y = 2.05
+      const eave = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.12, 0.62), iconMat)
+      eave.position.y = 1.78
+      group.add(eave)
+    } else if (landmark.category === '红色工业') {
+      icon = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.1, 6, 14), iconMat)
+      icon.position.y = 2.0
+    } else {
+      icon = new THREE.Mesh(new THREE.OctahedronGeometry(0.46), iconMat)
+      icon.position.y = 2.0
+    }
+    icon.castShadow = true
+    icon.userData.landmarkId = landmark.id
+    group.add(icon)
+    this.pickables.push(icon)
+
+    const label = this.makeLabelSprite(
+      landmark.name,
+      14,
+      LANDMARK_CSS[landmark.category],
+      0.02,
+    )
+    label.position.set(0, 2.85, 0)
+    group.add(label)
+
+    this.scene.add(group)
+    this.landmarkMarkers.push({
+      group,
+      label,
+      major: MAJOR_LANDMARK_IDS.has(landmark.id),
+    })
+    this.obstacles.push({ x, z, radius: 0.55 })
+  }
+
+  /** 标签按相机距离分级显隐：近处全显，中距离只留核心地标，远景交给图鉴面板 */
+  private updateLandmarkLabels() {
+    const cam = this.camera.position
+    const tmp = new THREE.Vector3()
+    for (const item of this.landmarkMarkers) {
+      item.label.getWorldPosition(tmp)
+      const dist = cam.distanceTo(tmp)
+      item.label.visible = item.major ? dist < 122 : dist < 58
+      // 距离越远标签越大，保证俯瞰全域时名称仍然可读
+      const factor = Math.min(3.2, Math.max(1, dist / 24))
+      const bx = (item.label.userData.baseScaleX as number) ?? 1
+      const by = (item.label.userData.baseScaleY as number) ?? 1
+      item.label.scale.set(bx * factor, by * factor, 1)
+    }
   }
 
   getPickables(): THREE.Object3D[] {
@@ -922,6 +1078,11 @@ export class World {
     if (this.autoCycle) this.timeOfDay = (this.timeOfDay + dt / DAY_LENGTH) % 1
     this.applyEnvironment()
     this.updatePedestrians(dt)
+    this.labelTick += dt
+    if (this.labelTick > 0.18) {
+      this.labelTick = 0
+      this.updateLandmarkLabels()
+    }
     // 子地图 3D Tiles：按当前相机计算瓦片 LOD 与加载
     this.tilesRenderer?.update()
 

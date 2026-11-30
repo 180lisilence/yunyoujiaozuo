@@ -4,6 +4,7 @@ import { World } from './scene/World'
 import { Player } from './character/Player'
 import { CHARACTERS, type CharacterConfig } from './config/characters'
 import { SPOTS, type SpotConfig } from './data/spots'
+import { LANDMARKS, type LandmarkConfig } from './data/landmarks'
 import { DEBUG } from './util/debug'
 import { audio } from './audio/audioManager'
 
@@ -28,6 +29,13 @@ let subSpot: SpotConfig | null = null
 let enteredId: string | null = null
 /** 靠近触发半径（米） */
 const TRIGGER_RADIUS = 7
+
+/** 左侧面板当前页签与地标分类筛选 */
+let panelTab: 'spots' | 'landmarks' = 'spots'
+let landmarkFilter = '全部'
+/** 信息卡底部按钮当前要进入的点位 */
+let infoActionTarget: SpotConfig | null = null
+let infoActionLabel = ''
 
 const raycaster = new THREE.Raycaster()
 const pointer = new THREE.Vector2()
@@ -171,6 +179,8 @@ function enterGame() {
     world!.addSpotMarker(spot)
     if (spot.type === 'sandtable') world!.buildSandtable(spot)
   })
+  LANDMARKS.forEach((landmark) => world!.addLandmarkMarker(landmark))
+  $('landmark-count').textContent = String(LANDMARKS.length)
 
   player = new Player(selected, (x, z) => world!.getHeightAt(x, z))
   // 出生在纵向道路中央开阔段，避免落在随机建筑/树木包围里被碰撞推住
@@ -186,6 +196,8 @@ function enterGame() {
   overview.maxDistance = 160
 
   renderSpotList()
+  renderLandmarkList()
+  setPanelTab(panelTab)
   bindCanvasPick()
   // 挂载静态 BGM 轨道；无授权素材时回退程序化氛围音
   audio.setBgmTrack('/audio/bgm.wav')
@@ -234,6 +246,7 @@ function renderSpotList() {
 /* ---------- 信息面板 ---------- */
 function showInfo(spot: SpotConfig) {
   $('info-title').textContent = spot.name
+  $('info-meta').textContent = `${spot.category} · ${spot.type === 'sandtable' ? '城市沙盘' : '已接入实景子地图'}`
   $('info-desc').textContent = spot.desc
   audio.playNarration(spot.id)
   const img = $<HTMLImageElement>('info-img')
@@ -243,6 +256,11 @@ function showInfo(spot: SpotConfig) {
   } else {
     img.style.display = 'none'
   }
+  infoActionTarget = spot
+  infoActionLabel = spot.name
+  const action = $<HTMLButtonElement>('info-action')
+  action.textContent = spot.type === 'sandtable' ? '进入城市沙盘' : '进入实景子地图'
+  action.classList.remove('hidden')
   $('info-panel').classList.remove('hidden')
   if (spot.checkable && !checked.has(spot.id)) {
     checked.add(spot.id)
@@ -252,7 +270,97 @@ function showInfo(spot: SpotConfig) {
     })
   }
 }
+
+const LANDMARK_UI_COLORS: Record<string, string> = {
+  山水景区: '#52d98a',
+  城市地标: '#4ea1ff',
+  人文古建: '#ffd166',
+  红色工业: '#ff6b5a',
+  文旅园区: '#ff9a55',
+}
+
+/** 新地标信息卡：有实景子地图的给入口，其余标注为主地图点位 */
+function showLandmarkInfo(landmark: LandmarkConfig) {
+  $('info-title').textContent = landmark.name
+  $('info-meta').textContent = `${landmark.category}${landmark.badge ? ' · ' + landmark.badge : ''}`
+  $('info-desc').textContent = landmark.desc
+  const linked = landmark.spotId ? SPOTS.find((s) => s.id === landmark.spotId) : undefined
+  const img = $<HTMLImageElement>('info-img')
+  if (linked?.image) {
+    img.src = linked.image
+    img.style.display = 'block'
+  } else {
+    img.style.display = 'none'
+  }
+  infoActionTarget = linked ?? null
+  infoActionLabel = landmark.name
+  const action = $<HTMLButtonElement>('info-action')
+  if (linked) {
+    action.textContent = '进入实景子地图'
+    action.classList.remove('hidden')
+  } else {
+    action.classList.add('hidden')
+  }
+  $('info-panel').classList.remove('hidden')
+}
+
+/** 地标图鉴：按分类筛选，点击后切俯瞰并飞到点位 */
+function renderLandmarkList() {
+  const ul = $('landmark-ul')
+  ul.innerHTML = ''
+  LANDMARKS.filter((l) => landmarkFilter === '全部' || l.category === landmarkFilter).forEach(
+    (landmark) => {
+      const li = document.createElement('li')
+      li.dataset.landmarkId = landmark.id
+      li.style.borderLeftColor = LANDMARK_UI_COLORS[landmark.category] ?? '#4ea1ff'
+      li.innerHTML = `${landmark.name}<span class="tag">${landmark.badge ?? landmark.category}</span>`
+      li.addEventListener('click', () => {
+        setMode('overview')
+        focusLandmark(landmark)
+        showLandmarkInfo(landmark)
+      })
+      ul.appendChild(li)
+    },
+  )
+}
+
+function setPanelTab(tab: 'spots' | 'landmarks') {
+  panelTab = tab
+  $('tab-spots').classList.toggle('active', tab === 'spots')
+  $('tab-landmarks').classList.toggle('active', tab === 'landmarks')
+  $('spot-pane').classList.toggle('hidden', tab !== 'spots')
+  $('landmark-pane').classList.toggle('hidden', tab !== 'landmarks')
+}
+
+$('tab-spots').addEventListener('click', () => setPanelTab('spots'))
+$('tab-landmarks').addEventListener('click', () => setPanelTab('landmarks'))
+
+document.querySelectorAll<HTMLButtonElement>('#landmark-filters button').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    landmarkFilter = btn.dataset.filter ?? '全部'
+    document
+      .querySelectorAll<HTMLButtonElement>('#landmark-filters button')
+      .forEach((b) => b.classList.toggle('active', b === btn))
+    renderLandmarkList()
+  })
+})
+
+/** 定位到地标：与景点定位共用相机与 OrbitControls 目标 */
+function focusLandmark(landmark: LandmarkConfig) {
+  const [x, z] = landmark.position
+  world?.flyTo(landmark.position)
+  if (overview) {
+    overview.target.set(x, world?.getHeightAt(x, z) ?? 0, z)
+    overview.update()
+  }
+}
+
 $('info-close').addEventListener('click', () => $('info-panel').classList.add('hidden'))
+$('info-action').addEventListener('click', () => {
+  if (!infoActionTarget) return
+  $('info-panel').classList.add('hidden')
+  enterSubMap(infoActionTarget, infoActionLabel)
+})
 
 /* ---------- 子地图：靠近地标进入 ---------- */
 function markChecked(spot: SpotConfig) {
@@ -265,14 +373,14 @@ function markChecked(spot: SpotConfig) {
   }
 }
 
-function enterSubMap(spot: SpotConfig) {
+function enterSubMap(spot: SpotConfig, displayName = spot.name) {
   subSpot = spot
   enteredId = spot.id
   markChecked(spot)
   world?.showSubMap(spot)
   audio.pauseBgm()
   audio.playNarration(spot.id)
-  $('submap-title').textContent = spot.name
+  $('submap-title').textContent = displayName
   $('submap-desc').textContent = spot.desc
   const img = $<HTMLImageElement>('submap-img')
   if (spot.image) {
@@ -339,6 +447,16 @@ function bindCanvasPick() {
     raycaster.setFromCamera(pointer, world.camera)
     const hits = raycaster.intersectObjects(world.getPickables(), false)
     if (hits.length > 0) {
+      const landmarkId = hits[0].object.userData.landmarkId as string | undefined
+      if (landmarkId) {
+        const landmark = LANDMARKS.find((l) => l.id === landmarkId)
+        if (landmark) {
+          setMode('overview')
+          focusLandmark(landmark)
+          showLandmarkInfo(landmark)
+        }
+        return
+      }
       const id = hits[0].object.userData.spotId as string
       const spot = SPOTS.find((s) => s.id === id)
       if (spot) showInfo(spot)
