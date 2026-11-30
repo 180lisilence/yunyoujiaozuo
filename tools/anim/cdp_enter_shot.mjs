@@ -7,14 +7,15 @@ const ws = new WebSocket(t.webSocketDebuggerUrl)
 let mid = 0
 const pending = new Map()
 const send = (method, params = {}) => new Promise((res) => { const i = ++mid; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params })) })
-ws.onmessage = (ev) => { const m = JSON.parse(ev.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id) } }
+ws.onmessage = (ev) => { const m = JSON.parse(ev.data); if (m.method === 'Runtime.consoleAPICalled') { const a = (m.params.args || []).map(x => x.value ?? x.description ?? '').join(' '); console.log('CONSOLE', m.params.type, a.slice(0, 400)) } if (m.method === 'Runtime.exceptionThrown') console.log('EXCEPTION', JSON.stringify(m.params.exceptionDetails).slice(0, 600)); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id) } }
 await new Promise((r) => (ws.onopen = r))
 await send('Page.enable')
 await send('Runtime.enable')
 await send('Network.enable')
 await send('Network.setCacheDisabled', { cacheDisabled: true })
+await send('Page.bringToFront')
 await send('Page.reload', { ignoreCache: true })
-await new Promise((r) => setTimeout(r, 4000))
+await new Promise((r) => setTimeout(r, 8000))
 
 async function evalJs(expression) {
   const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, userGesture: true })
@@ -27,7 +28,7 @@ await evalJs(`(() => {
   const b = document.querySelector('#btn-enter'); if (b) { b.disabled = false; b.click(); }
   return 'entered';
 })()`)
-await new Promise((r) => setTimeout(r, 2500))
+await new Promise((r) => setTimeout(r, 4000))
 await evalJs(`__debug.enterSub('${id}'); 'ok'`)
 await new Promise((r) => setTimeout(r, 3000))
 await evalJs(`__debug.world.subGroup.traverse(o=>{if(o.userData.isFallbackVisual)o.visible=false}); 'hidden'`)

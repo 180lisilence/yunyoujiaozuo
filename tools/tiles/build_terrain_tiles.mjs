@@ -40,7 +40,7 @@ function makeTileset(id) {
     asset: { version: '1.0', tilesetVersion: `terrain-${id}` },
     geometricError: 0,
     root: {
-      boundingVolume: { box: [0, 0, 0, 6.8, 0, 0, 0, 4.5, 0, 0, 0, 6.8] },
+      boundingVolume: { box: [0, 0, 0, 6.8, 0, 0, 0, 6.8, 0, 0, 0, 6.8] },
       geometricError: 0,
       refine: 'ADD',
       content: { uri: 'content.b3dm' },

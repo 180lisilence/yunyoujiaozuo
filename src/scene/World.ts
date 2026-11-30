@@ -844,6 +844,11 @@ export class World {
         revealed = true
         group.traverse((o) => {
           if (o.userData.isFallbackVisual) o.visible = false
+          const mesh = o as THREE.Mesh
+          if (mesh.isMesh) {
+            mesh.castShadow = true
+            mesh.receiveShadow = true
+          }
         })
       })
       tiles.addEventListener('load-error', (e: { error?: Error }) => {

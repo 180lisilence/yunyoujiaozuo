@@ -66,7 +66,8 @@ def main():
     sid, lat, lon, radius_km, out_glb = sys.argv[1], float(sys.argv[2]), float(sys.argv[3]), float(sys.argv[4]), sys.argv[5]
     grid = int(sys.argv[6]) if len(sys.argv) > 6 else 320
     z_dem = 14
-    z_img = 16
+    z_img = int(sys.argv[8]) if len(sys.argv) > 8 else 16
+    shade_on = (sys.argv[9] != '0') if len(sys.argv) > 9 else True
     dlat = radius_km / 111.0
     dlon = radius_km / (111.0 * math.cos(math.radians(lat)))
     south, north = lat - dlat, lat + dlat
@@ -92,9 +93,6 @@ def main():
                           lambda x, y, z: f'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', 'esri', ts=1.0)
     tex_size = int(sys.argv[7]) if len(sys.argv) > 7 else 1024
     img_img = img_img.resize((tex_size, tex_size), Image.LANCZOS)
-    jb = io.BytesIO(); img_img.save(jb, 'JPEG', quality=84); jb.seek(0)
-    img_img = Image.open(jb)
-    img_w, img_h = img_img.size
 
     # grid over bbox
     us = np.linspace(0, 1, grid)
@@ -119,8 +117,28 @@ def main():
     Z = (V - 0.5) * size
     center_e = float(E[grid // 2, grid // 2])
     relief = max(1.0, float(E.max() - E.min()))
-    vscale = min(4.5 / relief, 0.05)
+    vscale = min(6.0 / relief, 0.06)
     Y = (E - E.min()) * vscale
+
+    # 由 DEM 生成晕渲，压进卫星贴图，增强山体立体感（城市近平面基本不变）
+    if shade_on:
+        dxy = 2.0 * radius_km * 1000.0 / max(1, grid - 1)
+        gy, gx = np.gradient(E, dxy)
+        nx, ny, nz = -gx, gy, np.ones_like(E)
+        nn = np.sqrt(nx * nx + ny * ny + nz * nz)
+        nx, ny, nz = nx / nn, ny / nn, nz / nn
+        az, alt = math.radians(315.0), math.radians(45.0)
+        lx, ly, lz = math.cos(alt) * math.sin(az), math.cos(alt) * math.cos(az), math.sin(alt)
+        hs = np.clip((nx * lx + ny * ly + nz * lz) / math.sin(alt), 0.0, 1.35)
+        shade = 0.62 + 0.38 * hs
+        shade_img = Image.fromarray((np.clip(shade, 0, 1.6) * 127.5).astype(np.uint8)).resize(
+            (tex_size, tex_size), Image.BICUBIC)
+        shade_np = np.asarray(shade_img, dtype=np.float32) / 127.5
+        tex_np = np.asarray(img_img, dtype=np.float32) * shade_np[..., None]
+        img_img = Image.fromarray(np.clip(tex_np, 0, 255).astype(np.uint8))
+    jb = io.BytesIO(); img_img.save(jb, 'JPEG', quality=86); jb.seek(0)
+    img_img = Image.open(jb)
+    img_w, img_h = img_img.size
 
     # texture UV from bbox in imagery mosaic
     px_img = (glon - num2deg(xi0, 0, z_img)[1]) / (num2deg(xi0 + 1, 0, z_img)[1] - num2deg(xi0, 0, z_img)[1])
