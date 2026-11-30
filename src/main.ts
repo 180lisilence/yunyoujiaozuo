@@ -200,6 +200,10 @@ function enterGame() {
     get mode() { return mode },
     get subSpot() { return subSpot },
     get overviewEnabled() { return overview?.enabled ?? null },
+    enterSub: (id: string) => {
+      const s = SPOTS.find((x) => x.id === id)
+      if (s) enterSubMap(s)
+    },
   }
   loop()
 }

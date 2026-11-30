@@ -1,24 +1,24 @@
 {
   "asset": {
     "version": "1.0",
-    "tilesetVersion": "yunyou-jiaozuostation"
+    "tilesetVersion": "terrain-jiaozuostation"
   },
   "geometricError": 0,
   "root": {
     "boundingVolume": {
       "box": [
         0,
-        6,
-        0,
-        6,
         0,
         0,
-        0,
-        6,
+        6.8,
         0,
         0,
         0,
-        4
+        4.5,
+        0,
+        0,
+        0,
+        6.8
       ]
     },
     "geometricError": 0,

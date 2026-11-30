@@ -427,6 +427,7 @@ export class World {
         .forEach((c) => parent.remove(c))
       const clone = src.clone()
       clone.userData.sharedAsset = true
+      clone.userData.isFallbackVisual = true
       clone.scale.setScalar(scale)
       clone.traverse((o) => {
         const m = o as THREE.Mesh

@@ -65,7 +65,8 @@
       .submap-card img { width: 100%; height: 118px; object-fit: cover; border-radius: 10px; margin-bottom: 10px; }
       .submap-card h2 { margin-bottom: 8px; font-size: 20px; }
       .submap-card p { font-size: 13px; line-height: 1.65; opacity: .82; margin-bottom: 12px; }
-      .submap-card .submap-hint { font-size: 12px; opacity: .55; margin-bottom: 12px; }
+      .submap-card .submap-hint { font-size: 12px; opacity: .55; margin-bottom: 6px; }
+      .submap-card .submap-credit { font-size: 10px; opacity: .38; margin-bottom: 10px; letter-spacing: .2px; }
       .submap-card .close { position: absolute; top: 10px; right: 12px; cursor: pointer; opacity: .7; z-index: 2; background: rgba(0,0,0,.35); width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
       @media (max-width: 900px) {
         #submap { align-items: flex-end; justify-content: center; padding: 8px; }
@@ -230,6 +231,7 @@
           <h2 id="submap-title"></h2>
           <p id="submap-desc"></p>
           <p class="submap-hint">左右拖动画面可旋转查看 3D 景点</p>
+          <p class="submap-credit">地形数据 Mapzen DEM · 影像 Esri World Imagery</p>
           <button id="submap-back" class="btn">返回主地图</button>
         </div>
       </div>
