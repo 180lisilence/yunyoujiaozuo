@@ -16,7 +16,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Download tiles and photos
+      - name: Download assets and source
         shell: bash
         run: |
           set -euo pipefail
@@ -30,6 +30,9 @@ jobs:
             test -s "public/tiles/$id/tileset.json"
             test -s "public/landmark-images/$id.jpg"
           done
+          curl -fsSL --retry 3 --retry-delay 2 "$base/deploy-source-959c3be.tgz" -o /tmp/source.tgz
+          test -s /tmp/source.tgz
+          tar xzf /tmp/source.tgz -C .
 
       - name: Commit assets
         shell: bash
@@ -43,4 +46,13 @@ jobs:
             exit 0
           fi
           git commit -m "assets: 5个地标实景子地图瓦片与图片"
+          git push
+
+      - name: Commit source and remove workflow
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add index.html src/data/landmarks.ts src/main.ts tools/recon/terrain_tiles.py tools/tiles/build_terrain_tiles.mjs tools/anim/pw_submaps_check.mjs
+          git rm .github/workflows/sync-submap-assets.yml
+          git commit -m "feat: 5个焦作地标接入独立真实地形实景子地图"
           git push
