@@ -140,6 +140,8 @@ function renderCards() {
     })
     list.appendChild(card)
   })
+  // 默认已选中第一位角色，进入按钮应立即可用
+  $<HTMLButtonElement>('btn-enter').disabled = false
 }
 
 /* ---------- 调试 HUD ---------- */
