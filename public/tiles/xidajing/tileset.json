@@ -1,0 +1,30 @@
+{
+  "asset": {
+    "version": "1.0",
+    "tilesetVersion": "terrain-xidajing"
+  },
+  "geometricError": 0,
+  "root": {
+    "boundingVolume": {
+      "box": [
+        0,
+        0,
+        0,
+        6.8,
+        0,
+        0,
+        0,
+        6.8,
+        0,
+        0,
+        0,
+        6.8
+      ]
+    },
+    "geometricError": 0,
+    "refine": "ADD",
+    "content": {
+      "uri": "content.b3dm"
+    }
+  }
+}
