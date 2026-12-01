@@ -96,6 +96,10 @@ for (const name of names) {
     title: document.querySelector('#submap-title')?.textContent,
     hidden: document.querySelector('#submap')?.classList.contains('hidden'),
     tiles: Boolean(window.__debug?.world?.tilesRenderer),
+    model: (() => {
+      const m = window.__debug?.world?.subGroup?.children.find((c) => c.userData?.sharedAsset)
+      return m ? { visible: m.visible, y: m.position.y, scale: m.scale.x } : null
+    })(),
   }))
   results.push({ name, info, state })
   if (name === '峰林峡') await desktop.screenshot({ path: 'tools/anim/pw-desktop-fenglinxia.png' })

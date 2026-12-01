@@ -66,6 +66,11 @@ const LANDMARK_GLBS = new Set([
   'shennongshan',
   'dashahe',
   'city-sandtable',
+  'fenglinxia',
+  'qinglongxia',
+  'chenjiagou',
+  'jiayingguan',
+  'xidajing',
 ])
 
 export type WeatherKind = 'clear' | 'fog'
@@ -467,7 +472,12 @@ export class World {
    * 挂载地标 GLB：缓存命中直接克隆；异步加载成功后移除占位并放入模型，
    * 失败则保留调用方已加入的程序化占位作为回退。
    */
-  private mountLandmark(spot: SpotConfig, parent: THREE.Group, scale: number) {
+  private mountLandmark(
+    spot: SpotConfig,
+    parent: THREE.Group,
+    scale: number,
+    opts?: { keepWithTiles?: boolean; y?: number },
+  ) {
     if (!LANDMARK_GLBS.has(spot.id)) return
     const attach = (src: THREE.Group) => {
       parent.children
@@ -475,7 +485,9 @@ export class World {
         .forEach((c) => parent.remove(c))
       const clone = src.clone()
       clone.userData.sharedAsset = true
-      clone.userData.isFallbackVisual = true
+      // 独立实景子地图的地标模型需要与瓦片共存；旧点位仍由瓦片替换
+      clone.userData.isFallbackVisual = !opts?.keepWithTiles
+      clone.position.y = opts?.y ?? 0
       clone.scale.setScalar(scale)
       clone.traverse((o) => {
         const m = o as THREE.Mesh
@@ -859,9 +871,11 @@ export class World {
     this.subGroup = this.buildSubMap(spot)
     this.scene.add(this.subGroup)
     this.mountTiles(spot, this.subGroup)
-    // 机位偏左取景，给右侧信息卡留出画面
-    this.camera.position.set(3, 7, 17)
-    this.camera.lookAt(0, 2.2, 0)
+    // 机位可随子地图配置；默认偏左取景，给右侧信息卡留出画面
+    const cam = spot.view?.camera ?? [3, 7, 17]
+    const target = spot.view?.target ?? [0, 2.2, 0]
+    this.camera.position.set(cam[0], cam[1], cam[2])
+    this.camera.lookAt(target[0], target[1], target[2])
   }
 
   /** 退出子地图：拆除占位场景并恢复主场景可见性 */
@@ -989,7 +1003,7 @@ export class World {
       // 外层 yaw 组负责交互旋转，避免与 TilesRenderer 自身矩阵更新冲突
       const yaw = new THREE.Group()
       yaw.add(tiles.group)
-      yaw.rotation.y = -0.35
+      yaw.rotation.y = spot.view?.yaw ?? -0.35
       this.tilesRoot = yaw
       tiles.setCamera(this.camera)
       tiles.setResolutionFromRenderer(this.camera, this.renderer)
@@ -1071,7 +1085,10 @@ export class World {
       }
     }
     // 有精细 GLB 的点位：加载成功后替换类别占位
-    this.mountLandmark(spot, g, 0.8)
+    this.mountLandmark(spot, g, 0.8, {
+      keepWithTiles: Boolean(spot.view?.keepModel),
+      y: spot.view?.modelHeight ?? 0,
+    })
   }
 
   update(dt = 0.016) {

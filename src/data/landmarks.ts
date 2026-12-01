@@ -1,5 +1,18 @@
 export type LandmarkCategory = '山水景区' | '城市地标' | '人文古建' | '红色工业' | '文旅园区'
 
+export interface LandmarkSubmapView {
+  /** 子地图相机位置 [x, y, z] */
+  camera: [number, number, number]
+  /** 相机看向的目标点 [x, y, z] */
+  target: [number, number, number]
+  /** 瓦片外层 yaw，默认 -0.35 */
+  yaw?: number
+  /** 独立地标模型落地抬升高度 */
+  modelHeight?: number
+  /** 独立模型在瓦片加载后是否保留（默认：由瓦片替换） */
+  keepModel?: boolean
+}
+
 export interface LandmarkSubmap {
   /** 子地图取景中心真实纬度 */
   lat: number
@@ -7,6 +20,8 @@ export interface LandmarkSubmap {
   lon: number
   /** 取景半径（公里） */
   radiusKm: number
+  /** 子地图机位与独立模型落位 */
+  view?: LandmarkSubmapView
 }
 
 export interface LandmarkConfig {
@@ -189,7 +204,12 @@ export const LANDMARKS: LandmarkConfig[] = [
     badge: '翡翠湖',
     desc: '太行山中的高峡平湖，翡翠色湖面被赤壁丹崖环抱，游船、索道与天空之恋玻璃廊桥是核心玩法。',
     image: '/landmark-images/fenglinxia.jpg',
-    submap: { lat: 35.3710, lon: 113.1480, radiusKm: 1.0 },
+    submap: {
+      lat: 35.3710,
+      lon: 113.1480,
+      radiusKm: 1.0,
+      view: { camera: [3, 14, 17], target: [0, 3.6, 0], yaw: -0.2, modelHeight: 3.42, keepModel: true },
+    },
   },
   {
     id: 'qinglongxia',
@@ -199,7 +219,12 @@ export const LANDMARKS: LandmarkConfig[] = [
     badge: '峡谷',
     desc: '峡长谷幽、潭泉溪瀑遍布，和云台山主景区形成山水互补，适合徒步与避暑。',
     image: '/landmark-images/qinglongxia.jpg',
-    submap: { lat: 35.4110, lon: 113.2435, radiusKm: 1.3 },
+    submap: {
+      lat: 35.4110,
+      lon: 113.2435,
+      radiusKm: 1.3,
+      view: { camera: [3, 9, 17], target: [0, 3.2, 0], yaw: -0.35, modelHeight: 3.7, keepModel: true },
+    },
   },
   {
     id: 'yuntaiguzhen',
@@ -227,7 +252,12 @@ export const LANDMARKS: LandmarkConfig[] = [
     badge: '4A · 太极发源地',
     desc: '太极拳发源地，陈氏太极拳祖祠、太极拳博物馆与拳师展演构成完整的太极文化现场。',
     image: '/landmark-images/chenjiagou.jpg',
-    submap: { lat: 34.942098, lon: 113.151004, radiusKm: 0.7 },
+    submap: {
+      lat: 34.942098,
+      lon: 113.151004,
+      radiusKm: 0.7,
+      view: { camera: [3, 5.5, 14], target: [0, 1.7, 0], yaw: -0.35, modelHeight: 0.75, keepModel: true },
+    },
   },
   {
     id: 'jiayingguan',
@@ -237,7 +267,12 @@ export const LANDMARKS: LandmarkConfig[] = [
     badge: '4A · 黄河故宫',
     desc: '清代皇家治水建筑群，红墙黄瓦、铜皮铁身碑与治水史料集中，被称为“黄河故宫”。',
     image: '/landmark-images/jiayingguan.jpg',
-    submap: { lat: 35.0390, lon: 113.5032, radiusKm: 0.45 },
+    submap: {
+      lat: 35.0390,
+      lon: 113.5032,
+      radiusKm: 0.45,
+      view: { camera: [3, 5.5, 14], target: [0, 1.5, 0], yaw: -0.35, modelHeight: 0.3, keepModel: true },
+    },
   },
   {
     id: 'rongrongsi',
@@ -263,7 +298,12 @@ export const LANDMARKS: LandmarkConfig[] = [
     badge: '4A',
     desc: '百年王封矿工业遗存，英式井架、坑口电厂与反帝大罢工陈列馆组成红色工业文旅地标。',
     image: '/landmark-images/xidajing.jpg',
-    submap: { lat: 35.238210, lon: 113.164237, radiusKm: 0.45 },
+    submap: {
+      lat: 35.238210,
+      lon: 113.164237,
+      radiusKm: 0.45,
+      view: { camera: [3, 6.5, 15], target: [0, 2.0, 0], yaw: -0.35, modelHeight: 0.7, keepModel: true },
+    },
   },
   {
     id: 'hanyulingyuan',

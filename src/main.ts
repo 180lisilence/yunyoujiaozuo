@@ -299,6 +299,7 @@ function showLandmarkInfo(landmark: LandmarkConfig) {
         position: landmark.position,
         checkable: false,
         image: landmark.image,
+        view: landmark.submap.view,
       }
     : undefined
   const image = landmark.image ?? linked?.image
