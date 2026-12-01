@@ -1,16 +1,17 @@
 // 云主机 Playwright 验收：手机横屏信息卡按钮 + 5 个地标子地图入口
 import pw from '/opt/vm/preinstall/npm-global/lib/node_modules/playwright/index.js'
 const { chromium } = pw
+const base = process.env.BASE_URL || 'http://127.0.0.1:4173'
 
 const browser = await chromium.launch({
   headless: true,
   executablePath: '/usr/local/bin/chromium',
-  args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-proxy-server'],
 })
 const page = await browser.newPage({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 1, isMobile: true })
 const errors = []
 page.on('pageerror', (e) => errors.push(String(e)))
-await page.goto('http://127.0.0.1:4173/?t=' + Date.now(), { waitUntil: 'networkidle', timeout: 30000 })
+await page.goto(base + '/?t=' + Date.now(), { waitUntil: 'domcontentloaded', timeout: 30000 })
 await page.waitForTimeout(2500)
 await page.click('.card')
 await page.evaluate(() => {
@@ -63,7 +64,7 @@ await page.waitForTimeout(600)
 
 const desktop = await browser.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1 })
 desktop.on('pageerror', (e) => errors.push(String(e)))
-await desktop.goto('http://127.0.0.1:4173/?t=' + Date.now(), { waitUntil: 'networkidle', timeout: 30000 })
+await desktop.goto(base + '/?t=' + Date.now(), { waitUntil: 'domcontentloaded', timeout: 30000 })
 await desktop.waitForTimeout(2500)
 await desktop.click('.card')
 await desktop.evaluate(() => {
