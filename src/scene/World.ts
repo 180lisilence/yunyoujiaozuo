@@ -823,19 +823,29 @@ export class World {
     this.obstacles.push({ x, z, radius: 0.55 })
   }
 
-  /** 标签按相机距离分级显隐：近处全显，中距离只留核心地标，远景交给图鉴面板 */
+  /**
+   * 地标标签：小屏只保留近处点位；标签按屏幕像素定尺，
+   * 不再随距离放大，避免走到牌子下时文字变成遮满画面的大块。
+   */
   private updateLandmarkLabels() {
     const cam = this.camera.position
     const tmp = new THREE.Vector3()
+    const viewportH = Math.max(1, this.renderer.domElement.clientHeight)
+    const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) * 0.5)
+    const compact = this.renderer.domElement.clientWidth < 900 || viewportH < 520
     for (const item of this.landmarkMarkers) {
       item.label.getWorldPosition(tmp)
       const dist = cam.distanceTo(tmp)
-      item.label.visible = item.major ? dist < 122 : dist < 58
-      // 距离越远标签越大，保证俯瞰全域时名称仍然可读
-      const factor = Math.min(3.2, Math.max(1, dist / 24))
+      const showDist = item.major ? (compact ? 100 : 122) : compact ? 40 : 58
+      item.label.visible = dist < showDist
+      // 目标屏幕高度：核心地标略大；桌面端比手机端大一档，保持可读
+      const targetPx = item.major ? (compact ? 17 : 24) : compact ? 13 : 20
+      const worldPerPx = (2 * tanHalfFov * dist) / viewportH
+      const height = Math.min(10, Math.max(0.05, targetPx * worldPerPx))
       const bx = (item.label.userData.baseScaleX as number) ?? 1
       const by = (item.label.userData.baseScaleY as number) ?? 1
-      item.label.scale.set(bx * factor, by * factor, 1)
+      const aspect = bx / Math.max(0.001, by)
+      item.label.scale.set(height * aspect, height, 1)
     }
   }
 

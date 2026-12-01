@@ -186,6 +186,7 @@ function enterGame() {
   // 出生在纵向道路中央开阔段，避免落在随机建筑/树木包围里被碰撞推住
   player.group.position.set(0, 0, 14)
   world.scene.add(player.group)
+  syncCrosshair()
   ensureDebugPanel()
 
   overview = new OrbitControls(world.camera, world.renderer.domElement)
@@ -435,6 +436,7 @@ function exitSubMap() {
   enteredId = exitedId
   $('submap').classList.add('hidden')
   document.body.classList.remove('submap-open')
+  syncCrosshair()
 }
 
 /** 漫游中检测玩家是否靠近可进入景点 */
@@ -489,14 +491,21 @@ function bindCanvasPick() {
 }
 
 /* ---------- 视角切换 ---------- */
+/** 屏幕中心准星只在第一人称显示：第三人称时它会叠在角色后背上 */
+function syncCrosshair() {
+  const domCross = document.getElementById('crosshair')
+  if (!domCross) return
+  const firstPerson = player?.getView() === 'first'
+  domCross.style.display = mode === 'roam' && firstPerson ? 'block' : 'none'
+}
+
 function setMode(next: 'roam' | 'overview') {
   mode = next
   overview!.enabled = next === 'overview'
   $('btn-view').textContent = mode === 'roam' ? '切换俯瞰' : '切换漫游'
   // 俯瞰模式隐藏地面方向箭头与屏幕中心准心
   player?.setOverviewHidden(next === 'overview')
-  const domCross = document.getElementById('crosshair')
-  if (domCross) domCross.style.display = next === 'overview' ? 'none' : 'block'
+  syncCrosshair()
 }
 
 /** 定位到指定点位：同步相机机位与 OrbitControls 目标，避免被控件回弹 */
@@ -546,6 +555,7 @@ const btnWeather = $<HTMLButtonElement>('btn-weather')
 function toggleCamera() {
   const v = player?.cycleView() ?? 'back'
   btnCamera.textContent = v === 'first' ? '第一人称' : v === 'front' ? '正面视角' : '后背视角'
+  syncCrosshair()
 }
 function toggleLock() {
   const locked = player?.toggleCameraLock() ?? false
