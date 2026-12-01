@@ -79,7 +79,7 @@ def main():
     xd0, yd0 = int(math.floor(xd0)), int(math.floor(yd0))
     xd1, yd1 = int(math.ceil(xd1)), int(math.ceil(yd1))
     dem_img = merge_tiles(z_dem, xd0, yd0, xd1, yd1,
-                          lambda x, y, z: f'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png', 'dem')
+                          lambda x, y, z: f'https://elevation-tiles-prod.s3.us-east-1.amazonaws.com/terrarium/{z}/{x}/{y}.png', 'dem')
     dem = np.asarray(dem_img, dtype=np.float64)
     elev = dem[..., 0] * 256.0 + dem[..., 1] + dem[..., 2] / 256.0 - 32768.0
     dem_h, dem_w = elev.shape

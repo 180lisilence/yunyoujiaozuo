@@ -10,6 +10,7 @@ const TILE_DIR = path.join(ROOT, 'public', 'tiles')
 const IDS = [
   'yuntaishan', 'qingtianhe', 'shennongshan', 'longyuanhu', 'dashahe',
   'fengshanzhen', 'filmcity', 'jiaozuostation', 'city-sandtable',
+  'fenglinxia', 'qinglongxia', 'chenjiagou', 'jiayingguan', 'xidajing',
 ]
 
 const pad8 = (n) => (8 - (n % 8)) % 8

@@ -1,5 +1,14 @@
 export type LandmarkCategory = '山水景区' | '城市地标' | '人文古建' | '红色工业' | '文旅园区'
 
+export interface LandmarkSubmap {
+  /** 子地图取景中心真实纬度 */
+  lat: number
+  /** 子地图取景中心真实经度 */
+  lon: number
+  /** 取景半径（公里） */
+  radiusKm: number
+}
+
 export interface LandmarkConfig {
   id: string
   name: string
@@ -9,8 +18,12 @@ export interface LandmarkConfig {
   desc: string
   /** 等级/身份标签，用于图鉴列表 */
   badge?: string
-  /** 已接入实景子地图的点位 id */
+  /** 地标实景图 */
+  image?: string
+  /** 已接入实景子地图的点位 id（复用现有景点瓦片） */
   spotId?: string
+  /** 独立实景子地图取景参数 */
+  submap?: LandmarkSubmap
 }
 
 /**
@@ -175,6 +188,8 @@ export const LANDMARKS: LandmarkConfig[] = [
     position: [-74, 28],
     badge: '翡翠湖',
     desc: '太行山中的高峡平湖，翡翠色湖面被赤壁丹崖环抱，游船、索道与天空之恋玻璃廊桥是核心玩法。',
+    image: '/landmark-images/fenglinxia.jpg',
+    submap: { lat: 35.3710, lon: 113.1480, radiusKm: 1.0 },
   },
   {
     id: 'qinglongxia',
@@ -183,6 +198,8 @@ export const LANDMARKS: LandmarkConfig[] = [
     position: [-56, -16],
     badge: '峡谷',
     desc: '峡长谷幽、潭泉溪瀑遍布，和云台山主景区形成山水互补，适合徒步与避暑。',
+    image: '/landmark-images/qinglongxia.jpg',
+    submap: { lat: 35.4110, lon: 113.2435, radiusKm: 1.3 },
   },
   {
     id: 'yuntaiguzhen',
@@ -209,6 +226,8 @@ export const LANDMARKS: LandmarkConfig[] = [
     position: [50, -58],
     badge: '4A · 太极发源地',
     desc: '太极拳发源地，陈氏太极拳祖祠、太极拳博物馆与拳师展演构成完整的太极文化现场。',
+    image: '/landmark-images/chenjiagou.jpg',
+    submap: { lat: 34.942098, lon: 113.151004, radiusKm: 0.7 },
   },
   {
     id: 'jiayingguan',
@@ -217,6 +236,8 @@ export const LANDMARKS: LandmarkConfig[] = [
     position: [72, -24],
     badge: '4A · 黄河故宫',
     desc: '清代皇家治水建筑群，红墙黄瓦、铜皮铁身碑与治水史料集中，被称为“黄河故宫”。',
+    image: '/landmark-images/jiayingguan.jpg',
+    submap: { lat: 35.0390, lon: 113.5032, radiusKm: 0.45 },
   },
   {
     id: 'rongrongsi',
@@ -241,6 +262,8 @@ export const LANDMARKS: LandmarkConfig[] = [
     position: [-34, 4],
     badge: '4A',
     desc: '百年王封矿工业遗存，英式井架、坑口电厂与反帝大罢工陈列馆组成红色工业文旅地标。',
+    image: '/landmark-images/xidajing.jpg',
+    submap: { lat: 35.238210, lon: 113.164237, radiusKm: 0.45 },
   },
   {
     id: 'hanyulingyuan',

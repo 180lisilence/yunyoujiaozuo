@@ -262,6 +262,7 @@ function showInfo(spot: SpotConfig) {
   action.textContent = spot.type === 'sandtable' ? '进入城市沙盘' : '进入实景子地图'
   action.classList.remove('hidden')
   $('info-panel').classList.remove('hidden')
+  document.body.classList.add('info-open')
   if (spot.checkable && !checked.has(spot.id)) {
     checked.add(spot.id)
     saveChecked(checked)
@@ -282,26 +283,44 @@ const LANDMARK_UI_COLORS: Record<string, string> = {
 /** 新地标信息卡：有实景子地图的给入口，其余标注为主地图点位 */
 function showLandmarkInfo(landmark: LandmarkConfig) {
   $('info-title').textContent = landmark.name
-  $('info-meta').textContent = `${landmark.category}${landmark.badge ? ' · ' + landmark.badge : ''}`
+  const hasRealScene = Boolean(landmark.submap || landmark.spotId)
+  $('info-meta').textContent =
+    `${landmark.category}${landmark.badge ? ' · ' + landmark.badge : ''}` +
+    (hasRealScene ? ' · 实景子地图' : '')
   $('info-desc').textContent = landmark.desc
   const linked = landmark.spotId ? SPOTS.find((s) => s.id === landmark.spotId) : undefined
+  const ownSubmap: SpotConfig | undefined = landmark.submap
+    ? {
+        id: landmark.id,
+        name: landmark.name,
+        category: landmark.category,
+        type: 'spot',
+        desc: landmark.desc,
+        position: landmark.position,
+        checkable: false,
+        image: landmark.image,
+      }
+    : undefined
+  const image = landmark.image ?? linked?.image
   const img = $<HTMLImageElement>('info-img')
-  if (linked?.image) {
-    img.src = linked.image
+  if (image) {
+    img.src = image
     img.style.display = 'block'
   } else {
     img.style.display = 'none'
   }
-  infoActionTarget = linked ?? null
+  const target = ownSubmap ?? linked ?? null
+  infoActionTarget = target
   infoActionLabel = landmark.name
   const action = $<HTMLButtonElement>('info-action')
-  if (linked) {
+  if (target) {
     action.textContent = '进入实景子地图'
     action.classList.remove('hidden')
   } else {
     action.classList.add('hidden')
   }
   $('info-panel').classList.remove('hidden')
+  document.body.classList.add('info-open')
 }
 
 /** 地标图鉴：按分类筛选，点击后切俯瞰并飞到点位 */
@@ -355,10 +374,14 @@ function focusLandmark(landmark: LandmarkConfig) {
   }
 }
 
-$('info-close').addEventListener('click', () => $('info-panel').classList.add('hidden'))
+$('info-close').addEventListener('click', () => {
+  $('info-panel').classList.add('hidden')
+  document.body.classList.remove('info-open')
+})
 $('info-action').addEventListener('click', () => {
   if (!infoActionTarget) return
   $('info-panel').classList.add('hidden')
+  document.body.classList.remove('info-open')
   enterSubMap(infoActionTarget, infoActionLabel)
 })
 

@@ -93,6 +93,8 @@
       body.submap-open #btn-jump,
       body.submap-open #hint,
       body.submap-open #spot-list { display: none !important; }
+      /* 信息卡打开时隐藏右侧跳跃键，避免压住图片与按钮 */
+      body.info-open #btn-jump { display: none !important; }
 
       /* MC 风格屏幕中心十字准心 */
       #crosshair { position: absolute; left: 50%; top: 50%; width: 24px; height: 24px; transform: translate(-50%, -50%); pointer-events: none; z-index: 11; }
@@ -174,6 +176,24 @@
         #spot-list { width: 138px; max-height: calc(100% - 176px); }
         #info-panel { width: 200px; }
         #settings-menu { min-width: 124px; }
+      }
+
+      /* 矮横屏（手机 390px 高）：压缩信息卡，保证进入按钮始终可见 */
+      @media (max-height: 460px) {
+        #info-panel { padding: 10px 12px; max-height: calc(100% - 76px); }
+        #info-panel img#info-img { height: 58px; margin-bottom: 6px; }
+        #info-panel h3 { margin-bottom: 4px; font-size: 15px; }
+        #info-meta { margin-bottom: 4px; line-height: 1.35; }
+        #info-panel p { font-size: 11px; line-height: 1.5; }
+        #info-action { position: sticky; bottom: 0; margin-top: 8px; padding: 8px 10px; }
+
+        /* 子地图卡在矮横屏下压缩，返回按钮吸底常驻 */
+        .submap-card { max-height: 58%; padding: 10px 12px; }
+        .submap-card img { height: 64px; margin-bottom: 6px; }
+        .submap-card h2 { margin-bottom: 4px; }
+        .submap-card p { font-size: 11px; line-height: 1.5; margin-bottom: 6px; }
+        .submap-card .submap-hint, .submap-card .submap-credit { display: none; }
+        #submap-back { position: sticky; bottom: 0; margin-top: 4px; }
       }
 
       /* 触屏设备：隐藏键盘操作提示，加大点按热区 */
