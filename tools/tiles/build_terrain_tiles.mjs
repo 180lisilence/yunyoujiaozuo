@@ -5,6 +5,7 @@ import path from 'node:path'
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..')
 const SRC = path.join(ROOT, 'tools', 'recon')
+const OPT = path.join(SRC, 'opt')
 const TILE_DIR = path.join(ROOT, 'public', 'tiles')
 
 const IDS = [
@@ -50,7 +51,9 @@ function makeTileset(id) {
 }
 
 for (const id of IDS) {
-  const glbPath = path.join(SRC, `${id}_terrain.glb`)
+  const optPath = path.join(OPT, `${id}_terrain.glb`)
+  const srcPath = path.join(SRC, `${id}_terrain.glb`)
+  const glbPath = fs.existsSync(optPath) ? optPath : srcPath
   if (!fs.existsSync(glbPath)) { console.log('MISSING', id); continue }
   const glb = fs.readFileSync(glbPath)
   const dir = path.join(TILE_DIR, id)
@@ -58,5 +61,5 @@ for (const id of IDS) {
   const b3dm = makeB3dm(glb)
   fs.writeFileSync(path.join(dir, 'content.b3dm'), b3dm)
   fs.writeFileSync(path.join(dir, 'tileset.json'), JSON.stringify(makeTileset(id), null, 2))
-  console.log('TERRAIN', id, 'b3dm', (b3dm.length / 1048576).toFixed(2) + 'MB')
+  console.log('TERRAIN', id, glbPath === optPath ? 'opt' : 'src', 'b3dm', (b3dm.length / 1048576).toFixed(2) + 'MB')
 }
