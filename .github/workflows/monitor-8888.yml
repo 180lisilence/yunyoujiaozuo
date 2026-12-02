@@ -1,0 +1,24 @@
+name: 云游焦作 8888 可用性
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check IP:8888
+        run: |
+          set -e
+          code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 http://206.187.214.190:8888/)
+          echo "HTTP $code"
+          test "$code" = "200"
+          body=$(curl -sS --max-time 20 http://206.187.214.190:8888/)
+          echo "$body" | grep -q '云游焦作' || { echo 'title missing'; exit 1; }
+          echo 'OK'
