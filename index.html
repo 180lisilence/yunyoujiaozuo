@@ -41,7 +41,7 @@
       #hud .top small { display: block; font-size: 12px; opacity: .6; letter-spacing: 0; margin-top: 4px; }
       #hud .actions { position: absolute; top: 14px; right: 16px; display: flex; gap: 10px; pointer-events: auto; }
       #hud .actions button { padding: 8px 14px; border: none; border-radius: 8px; background: #1c2c42cc; color: #e8eef7; cursor: pointer; }
-      #settings-menu { position: fixed; top: 62px; right: 16px; margin-top: 0; display: flex; flex-direction: column; gap: 8px; min-width: 158px; max-height: calc(100vh - 80px); overflow-y: auto; background: #142236ee; border-radius: 12px; padding: 12px; z-index: 13; }
+      #settings-menu { position: fixed; top: 62px; right: 16px; margin-top: 0; display: flex; flex-direction: column; gap: 8px; min-width: 158px; max-height: calc(100vh - 80px); max-height: calc(100dvh - 80px); overflow-y: auto; background: #142236ee; border-radius: 12px; padding: 12px; z-index: 13; }
       #settings-menu button { width: 100%; text-align: left; background: #1c2c42; }
       #spot-list { position: absolute; left: 16px; top: 70px; width: 224px; max-height: calc(100% - 110px); background: #142236cc; border-radius: 12px; padding: 12px; pointer-events: auto; display: flex; flex-direction: column; }
       .panel-tabs { display: flex; gap: 6px; margin-bottom: 9px; flex: 0 0 auto; }
@@ -142,7 +142,7 @@
 
         #hud .top { font-size: 15px; }
         #hud .actions button { padding: 6px 10px; font-size: 13px; }
-        #settings-menu { min-width: 138px; padding: 10px; gap: 6px; max-height: calc(100vh - 80px); overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+        #settings-menu { min-width: 138px; padding: 10px; gap: 6px; max-height: calc(100vh - 80px); max-height: calc(100dvh - 80px); overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
         #settings-menu button { min-height: 40px; }
         /* 景点列表：限高 + 内部滚动，避开左下摇杆；手机端加宽并放大一档字号 */
         #spot-list {
@@ -230,6 +230,25 @@
           padding: 0 14px;
         }
         .submap-card .close { top: 4px; right: 8px; }
+      }
+
+      /* 浏览器地址栏占高后的极矮横屏：压缩选角页，保证进入按钮完整可见 */
+      @media (max-height: 340px) {
+        #screen-select h2 { font-size: 18px; margin-bottom: 4px; }
+        #screen-select .sub { font-size: 10px; margin-bottom: 8px; }
+        .cards { gap: 8px; }
+        .card { width: 124px; padding: 8px; border-radius: 10px; }
+        .card .avatar { width: 34px; height: 34px; margin-bottom: 4px; }
+        .card h3 { font-size: 13px; margin: 2px 0; }
+        .card p { font-size: 10px; line-height: 1.35; }
+        .btn { margin-top: 8px; padding: 8px 20px; font-size: 13px; }
+
+        /* 图鉴在 270px 浏览器视口下让出列表高度：隐藏冗余标题/筛选，保留页签与列表 */
+        #spot-list { top: 60px; max-height: calc(100% - 172px); padding: 8px; }
+        #spot-list h4, #landmark-filters { display: none; }
+        .panel-tabs { margin-bottom: 6px; }
+        .panel-tabs button { padding: 4px 6px; }
+        #spot-list li { min-height: 36px; padding: 6px 9px; margin-bottom: 5px; }
       }
 
       /* 触屏设备：隐藏键盘操作提示，加大点按热区 */
