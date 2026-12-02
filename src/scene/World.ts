@@ -1037,8 +1037,9 @@ export class World {
       g.add(board)
     }
 
+    const labelHeight = Math.min(9.6, Math.max(5.2, (spot.view?.modelHeight ?? 0) + 5.8))
     const label = this.makeLabelSprite(spot.name, 16, '#4ea1ff', 0.026)
-    label.position.set(0, 9.2, 0)
+    label.position.set(0, labelHeight, 0)
     g.add(label)
 
     return g
