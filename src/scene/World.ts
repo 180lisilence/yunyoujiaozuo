@@ -826,18 +826,25 @@ export class World {
   /**
    * 地标标签：小屏只保留近处点位；标签按屏幕像素定尺，
    * 不再随距离放大，避免走到牌子下时文字变成遮满画面的大块。
+   * 同时做屏幕安全区裁剪：不压 HUD、不贴边、不互相叠字。
    */
   private updateLandmarkLabels() {
     const cam = this.camera.position
     const tmp = new THREE.Vector3()
+    const projected = new THREE.Vector3()
+    const viewportW = Math.max(1, this.renderer.domElement.clientWidth)
     const viewportH = Math.max(1, this.renderer.domElement.clientHeight)
     const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) * 0.5)
-    const compact = this.renderer.domElement.clientWidth < 900 || viewportH < 520
+    const compact = viewportW < 900 || viewportH < 520
+    const hudRects = this.hudOccluders()
     for (const item of this.landmarkMarkers) {
       item.label.getWorldPosition(tmp)
       const dist = cam.distanceTo(tmp)
       const showDist = item.major ? (compact ? 100 : 122) : compact ? 40 : 58
-      item.label.visible = dist < showDist
+      if (dist >= showDist) {
+        item.label.visible = false
+        continue
+      }
       // 目标屏幕高度：核心地标略大；桌面端比手机端大一档，保持可读
       const targetPx = item.major ? (compact ? 17 : 24) : compact ? 13 : 20
       const worldPerPx = (2 * tanHalfFov * dist) / viewportH
@@ -846,8 +853,60 @@ export class World {
       const by = (item.label.userData.baseScaleY as number) ?? 1
       const aspect = bx / Math.max(0.001, by)
       item.label.scale.set(height * aspect, height, 1)
+
+      projected.copy(tmp).project(this.camera)
+      const sx = (projected.x * 0.5 + 0.5) * viewportW
+      const sy = (-projected.y * 0.5 + 0.5) * viewportH
+      const halfW = (targetPx * aspect) / 2
+      const halfH = targetPx / 2
+      const rect = {
+        left: sx - halfW,
+        right: sx + halfW,
+        top: sy - halfH,
+        bottom: sy + halfH,
+      }
+      const margin = 4
+      const offscreen =
+        rect.left < margin ||
+        rect.right > viewportW - margin ||
+        rect.top < margin ||
+        rect.bottom > viewportH - margin
+      const underHud = hudRects.some(
+        (h) =>
+          rect.left < h.right &&
+          rect.right > h.left &&
+          rect.top < h.bottom &&
+          rect.bottom > h.top,
+      )
+      item.label.visible = !offscreen && !underHud
     }
   }
+
+  /** 当前 HUD 的屏幕矩形；地标标签不得压住这些控件。 */
+  private hudOccluders(): DOMRect[] {
+    const selectors = [
+      '#hud .top',
+      '#btn-settings',
+      '#settings-menu',
+      '#spot-list',
+      '#joystick',
+      '#btn-jump',
+      '#info-panel',
+      '#submap .submap-card',
+      '#submap-back',
+    ]
+    const rects: DOMRect[] = []
+    for (const sel of selectors) {
+      const el = document.querySelector<HTMLElement>(sel)
+      if (!el || el.classList.contains('hidden')) continue
+      const style = getComputedStyle(el)
+      if (style.display === 'none' || style.visibility === 'hidden') continue
+      const rect = el.getBoundingClientRect()
+      if (rect.width > 2 && rect.height > 2) rects.push(rect)
+    }
+    return rects
+  }
+
 
   getPickables(): THREE.Object3D[] {
     return this.pickables
@@ -978,7 +1037,7 @@ export class World {
       g.add(board)
     }
 
-    const label = this.makeLabelSprite(spot.name, 16)
+    const label = this.makeLabelSprite(spot.name, 16, '#4ea1ff', 0.026)
     label.position.set(0, 9.2, 0)
     g.add(label)
 
