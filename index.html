@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%234ea1ff'/%3E%3Ccircle cx='16' cy='14' r='6' fill='%23fff'/%3E%3C/svg%3E" />
-    <title>云游焦作 1.0</title>
+    <title>云游焦作 1.1</title>
     <style>
       * { margin: 0; padding: 0; box-sizing: border-box; }
       html, body { width: 100%; height: 100%; overflow: hidden; font-family: "Microsoft YaHei", sans-serif; background: #0e1726; color: #e8eef7; }
@@ -13,6 +13,34 @@
 
       .screen { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 20; }
       .hidden { display: none !important; }
+
+      /* 进入网页后的第一层：收尾提示 */
+      #final-notice { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(6, 12, 22, .84); backdrop-filter: blur(8px); }
+      .final-notice-card {
+        width: min(430px, 100%);
+        max-height: calc(100vh - 32px);
+        max-height: calc(100dvh - 32px);
+        overflow-y: auto;
+        padding: 26px 24px 22px;
+        border: 1px solid rgba(78, 161, 255, .38);
+        border-radius: 18px;
+        background: linear-gradient(160deg, #152337, #1d3048);
+        box-shadow: 0 20px 70px rgba(0, 0, 0, .58);
+        text-align: center;
+      }
+      .final-notice-kicker { font-size: 10px; letter-spacing: 4px; color: #7fd4ff; opacity: .8; margin-bottom: 10px; }
+      .final-notice-card h2 { font-size: 22px; letter-spacing: 2px; margin-bottom: 14px; }
+      .final-notice-card .lead { font-size: 16px; font-weight: 600; color: #ffffff; margin-bottom: 10px; }
+      .final-notice-card p { font-size: 14px; line-height: 1.75; color: #b8c6d8; margin-bottom: 18px; }
+      .notice-btn { width: 100%; padding: 12px; border: none; border-radius: 10px; background: #4ea1ff; color: #ffffff; font-size: 15px; font-weight: 600; cursor: pointer; touch-action: manipulation; }
+      @media (max-width: 900px), (max-height: 520px) {
+        #final-notice { padding: 14px; }
+        .final-notice-card { padding: 20px 18px 18px; border-radius: 14px; }
+        .final-notice-card h2 { font-size: 19px; margin-bottom: 10px; }
+        .final-notice-card .lead { font-size: 14px; }
+        .final-notice-card p { font-size: 12px; line-height: 1.65; margin-bottom: 14px; }
+        .notice-btn { padding: 10px; font-size: 14px; }
+      }
 
       /* 启动页 */
       #screen-loading { background: linear-gradient(160deg, #0e1726, #1b2f4a); }
@@ -41,8 +69,8 @@
       #hud .top small { display: block; font-size: 12px; opacity: .6; letter-spacing: 0; margin-top: 4px; }
       #hud .actions { position: absolute; top: 14px; right: 16px; display: flex; gap: 10px; pointer-events: auto; }
       #hud .actions button { padding: 8px 14px; border: none; border-radius: 8px; background: #1c2c42cc; color: #e8eef7; cursor: pointer; }
-      #settings-menu { position: fixed; top: 62px; right: 16px; margin-top: 0; display: flex; flex-direction: column; gap: 8px; min-width: 158px; max-height: calc(100vh - 80px); max-height: calc(100dvh - 80px); overflow-y: auto; background: #142236ee; border-radius: 12px; padding: 12px; z-index: 13; }
-      #settings-menu button { width: 100%; text-align: left; background: #1c2c42; }
+      #settings-menu { position: fixed; top: 62px; right: 16px; margin-top: 0; display: flex; flex-direction: column; gap: 8px; min-width: 158px; max-height: calc(100vh - 80px); max-height: calc(100dvh - 80px); overflow-y: auto; overscroll-behavior: contain; background: #142236ee; border-radius: 12px; padding: 12px 12px 10px; z-index: 13; }
+      #settings-menu button { width: 100%; text-align: left; background: #1c2c42; flex: 0 0 auto; }
       #spot-list { position: absolute; left: 16px; top: 70px; width: 224px; max-height: calc(100% - 110px); background: #142236cc; border-radius: 12px; padding: 12px; pointer-events: auto; display: flex; flex-direction: column; }
       .panel-tabs { display: flex; gap: 6px; margin-bottom: 9px; flex: 0 0 auto; }
       .panel-tabs button { flex: 1; padding: 6px 8px; border: none; border-radius: 7px; background: #1c2c42; color: #9fb0c5; font-size: 12px; cursor: pointer; }
@@ -177,7 +205,7 @@
         .card { width: 132px; padding: 12px 10px; }
         #spot-list { width: 180px; max-height: calc(100% - 182px); }
         #info-panel { width: 200px; }
-        #settings-menu { min-width: 124px; }
+        #settings-menu { min-width: 124px; max-height: calc(100dvh - 96px); }
       }
 
       /* 矮横屏（手机 390px 高）：压缩信息卡，保证进入按钮始终可见 */
@@ -261,6 +289,17 @@
   </head>
   <body>
     <div id="app">
+      <!-- 进入网页第一层：收尾提示 -->
+      <div id="final-notice" role="dialog" aria-modal="true" aria-labelledby="final-notice-title">
+        <div class="final-notice-card">
+          <div class="final-notice-kicker">项目状态</div>
+          <h2 id="final-notice-title">收尾公告</h2>
+          <p class="lead">此软件已收尾。</p>
+          <p>云游焦作 1.1.0 是最后一个版本，后续不再新增功能。线上站点、已有地标与子地图继续保留。</p>
+          <button id="final-notice-ok" class="notice-btn">知道了</button>
+        </div>
+      </div>
+
       <!-- WebGL 不可用降级提示 -->
       <div id="screen-nogl" class="screen hidden">
         <h2>当前浏览器无法启动三维场景</h2>
@@ -269,7 +308,7 @@
 
       <!-- 启动页 -->
       <div id="screen-loading" class="screen">
-        <h1>云游焦作 1.0</h1>
+        <h1>云游焦作 1.1</h1>
         <p>正在加载三维场景资源…</p>
         <div class="bar"><i id="loading-bar"></i></div>
       </div>
@@ -284,7 +323,7 @@
 
       <!-- 游戏内 HUD（三维画布由 main.ts 挂载） -->
       <div id="hud" class="hidden">
-        <div class="top">云游焦作 1.0<small id="hud-role"></small></div>
+        <div class="top">云游焦作 1.1<small id="hud-role"></small></div>
         <div class="actions">
           <button id="btn-settings">⚙ 设置</button>
           <div id="settings-menu" class="hidden">
@@ -294,6 +333,8 @@
             <button id="btn-mute">静音</button>
             <button id="btn-time">正午</button>
             <button id="btn-weather">晴天</button>
+            <button id="btn-export-check">导出打卡</button>
+            <button id="btn-import-check">导入打卡</button>
             <button id="btn-back">返回选角</button>
           </div>
         </div>
@@ -344,6 +385,8 @@
           <button id="submap-back" class="btn">返回主地图</button>
         </div>
       </div>
+      <!-- 打卡记录导入：隐藏文件选择框 -->
+      <input id="check-file-input" type="file" accept="application/json,.json" class="hidden" />
       <!-- 竖屏引导遮罩：触屏竖屏时提示横屏 -->
       <div id="rotate-hint">
         <div class="icon">📱</div>
@@ -351,6 +394,15 @@
         <p>旋转设备至横屏，获得完整的街道视野与摇杆操作空间</p>
       </div>
     </div>
+    <script>
+      (() => {
+        const notice = document.getElementById('final-notice');
+        const ok = document.getElementById('final-notice-ok');
+        if (notice && ok) {
+          ok.addEventListener('click', () => notice.classList.add('hidden'));
+        }
+      })();
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

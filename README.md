@@ -86,14 +86,22 @@ npm run dev
 - 9 个点位均具备精细 GLB 地标并封装为 3D Tiles 瓦片（`tools/blender/build_landmarks.py` + `tools/tiles/build_tilesets.mjs`）
 - 四态动画状态机（idle/walk/run/jump）+ AnimationMixer 接入框架；静态 GLB 走根节点起伏降级
 - WebAudio 占位音频：氛围 BGM、点位提示音、静音开关、子地图暂停/恢复
+- 打卡记录 JSON 导出 / 导入：设置菜单可导出 `yunyou-jiaozuo-checkin.json`，也可选择 JSON 导入恢复；纯本地文件，不联网
+- 调试面板（`?debug=1`）追加近 0.5 秒窗口平均 FPS 显示，用于性能观测
 
 ## 未实现 / 后续二期
 - 角色 Blender 绑骨刷权重 + 四动作带动画 GLB 导出（R1；框架已就位，当前静态 GLB 降级）
 - 授权真人 BGM 与语音讲解替换程序化占位音频（R8）
 - 倾斜摄影实景 3D Tiles 数据替换（加载器与瓦片结构已就位，当前为自建 b3dm 低模）
 - 真实坐标/文案/素材授权核对、账号云存档、多人在线
-- 窄屏（手机）响应式适配（R9）
+- 窄屏（手机）场景内布局与真机手感复验（R9；窄屏 CSS 滚动/避让已补强，待设备复验）
+
+## 版本与基线
+- 当前版本：1.1.0（收尾版，不再新增功能；线上站点与已有地标/子地图保留）
+- 代码基线：`4fde6ba`；远端仓库 `https://github.com/180lisilence/yunyoujiaozuo`
+- 线上演示：`http://206.187.214.190:8888`（HTTP 演示环境，见 `docs/风险.md` R4）
+- 本地验收：`npm install && npm run build` 通过；preview 静态资源点检 73/73 返回 200
 
 ## 备注
-- 全程无注册/登录入口；清除浏览器数据会清空本地打卡记录。
+- 全程无注册/登录入口；清除浏览器数据会清空本地打卡记录，可用「导出打卡」先备份。
 - 坐标、文案、素材均为占位，正式展示前需替换为焦作真实资料与授权素材。

@@ -5,3 +5,21 @@ backup/
 .DS_Store
 
 __pycache__/
+
+# recon 重建中间件与烘焙成品（可由脚本重新生成，体积大，不入库）
+tools/recon/xuandi/
+tools/recon/yuntaishan/
+tools/recon/opt/
+tools/recon/**/*.glb
+tools/recon/**/*.b3dm
+tools/recon/**/*.ply
+tools/recon/**/*.db
+tools/recon/**/*.mp4
+
+# blender 中间预览图
+tools/blender/preview-foot7.png
+tools/blender/preview-traveler-foot.png
+tools/blender/preview-walk6.png
+
+# 临时自动化调试页
+public/debug-menu.html

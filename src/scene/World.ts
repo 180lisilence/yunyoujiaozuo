@@ -393,7 +393,8 @@ export class World {
         base[i * 3 + 2] = pos.getZ(i)
       }
       const water = new THREE.Mesh(geo, mat)
-      water.position.set(x, heightAt(x, z) + 0.03, z)
+      // 基线抬高 0.10：顶点波浪最低点不再低于周边地形（R11 水面边缘贴地问题）
+      water.position.set(x, heightAt(x, z) + 0.1, z)
       water.receiveShadow = true
       this.scene.add(water)
       this.waters.push({
@@ -443,16 +444,21 @@ export class World {
     g.add(body, ball, antenna)
   }
 
-  /** 缝山针占位：倾斜钢针 + 尖顶（局部坐标） */
+  /** 缝山针占位：倾斜钢针 + 尖顶 + 接地底座（局部坐标） */
   private needle(g: THREE.Group) {
     const mat = new THREE.MeshStandardMaterial({ color: 0xd8dde3, roughness: 0.5, metalness: 0.3 })
+    // 底座垫块：消除杆底与地面的视觉缝隙（R11 针杆嵌入 0.3m 问题）
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.6, 0.25, 8), mat)
+    base.position.set(0, 0.125, 0)
+    base.castShadow = true
     const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, 7, 6), mat)
     rod.rotation.z = 0.35
-    rod.position.set(0, 3.2, 0)
+    // 杆长 7，中心上移至 3.5，底端落在地面（相对 holder 基底 y=0）
+    rod.position.set(0, 3.5, 0)
     rod.castShadow = true
     const tip = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.9, 6), mat)
-    tip.position.set(1.1, 6.6, 0)
-    g.add(rod, tip)
+    tip.position.set(1.1, 6.9, 0)
+    g.add(base, rod, tip)
   }
 
   /** 影视城牌坊占位：双柱 + 横梁（局部坐标） */
@@ -1184,7 +1190,7 @@ export class World {
         const bx = w.base[i * 3]
         const bz = w.base[i * 3 + 2]
         const y =
-          Math.sin(bx * 0.5 + t * 1.6) * 0.07 + Math.cos(bz * 0.45 + t * 1.2) * 0.05
+          Math.sin(bx * 0.5 + t * 1.6) * 0.05 + Math.cos(bz * 0.45 + t * 1.2) * 0.035
         pos.setY(i, w.base[i * 3 + 1] + y)
       }
       pos.needsUpdate = true

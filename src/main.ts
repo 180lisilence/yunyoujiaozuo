@@ -30,6 +30,11 @@ let enteredId: string | null = null
 /** 靠近触发半径（米） */
 const TRIGGER_RADIUS = 7
 
+/** 近 30 帧平均 FPS（性能预算观测，仅调试面板可见） */
+let fpsFrames = 0
+let fpsTime = 0
+let fps = 0
+
 /** 左侧面板当前页签与地标分类筛选 */
 let panelTab: 'spots' | 'landmarks' = 'spots'
 let landmarkFilter = '全部'
@@ -163,7 +168,8 @@ function updateDebugPanel() {
     `pos: ${d.x.toFixed(2)}, ${d.y.toFixed(2)}, ${d.z.toFixed(2)}\n` +
     `move: ${d.moveX.toFixed(2)}, ${d.moveZ.toFixed(2)}\n` +
     `yaw: ${d.yaw.toFixed(2)}  pitch: ${d.pitch.toFixed(2)}\n` +
-    `push: ${d.pushCount}  ground: ${d.onGround}  view: ${d.view}  dist: ${d.camDistance.toFixed(1)}  lock: ${d.cameraLocked}`
+    `push: ${d.pushCount}  ground: ${d.onGround}  view: ${d.view}  dist: ${d.camDistance.toFixed(1)}  lock: ${d.cameraLocked}\n` +
+    `fps: ${fps}`
 }
 
 /* ---------- 进入游戏 ---------- */
@@ -622,6 +628,53 @@ window.addEventListener('keydown', (e) => {
   else if (e.code === 'KeyL') toggleLock()
 })
 
+/* ---------- 打卡记录导出 / 导入（本地 JSON，不联网） ---------- */
+function exportCheckins() {
+  const payload = {
+    app: 'yunyou-jiaozuo',
+    version: '1.1.0',
+    exportedAt: new Date().toISOString(),
+    checked: [...checked],
+  }
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = 'yunyou-jiaozuo-checkin.json'
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
+}
+
+function importCheckins(file: File) {
+  const reader = new FileReader()
+  reader.onload = () => {
+    try {
+      const data = JSON.parse(String(reader.result)) as { checked?: unknown } | unknown[]
+      const list: unknown = Array.isArray(data) ? data : (data as { checked?: unknown }).checked
+      if (!Array.isArray(list)) throw new Error('格式不符')
+      const ids = list.filter((x): x is string => typeof x === 'string')
+      checked = new Set(ids)
+      saveChecked(checked)
+      renderSpotList()
+      window.alert(`已导入 ${ids.length} 个打卡记录`)
+    } catch {
+      window.alert('导入失败：文件不是有效的打卡记录 JSON')
+    }
+  }
+  reader.readAsText(file)
+}
+
+$('btn-export-check').addEventListener('click', exportCheckins)
+const checkFileInput = $<HTMLInputElement>('check-file-input')
+$('btn-import-check').addEventListener('click', () => checkFileInput.click())
+checkFileInput.addEventListener('change', () => {
+  const f = checkFileInput.files?.[0]
+  if (f) importCheckins(f)
+  checkFileInput.value = ''
+})
+
 /* ---------- 返回选角 ---------- */
 $('btn-back').addEventListener('click', () => {
   cancelAnimationFrame(raf)
@@ -660,6 +713,15 @@ function loop() {
   }
   updateDebugPanel()
   world.update(dt)
+
+  // FPS 统计：按秒窗口刷新
+  fpsFrames += 1
+  fpsTime += dt
+  if (fpsTime >= 0.5) {
+    fps = Math.round(fpsFrames / fpsTime)
+    fpsFrames = 0
+    fpsTime = 0
+  }
 }
 
 /* ---------- 自适应 ---------- */
