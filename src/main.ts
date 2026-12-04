@@ -55,7 +55,11 @@ function loadChecked(): Set<string> {
   }
 }
 function saveChecked(set: Set<string>) {
-  localStorage.setItem(CHECK_KEY, JSON.stringify([...set]))
+  try {
+    localStorage.setItem(CHECK_KEY, JSON.stringify([...set]))
+  } catch {
+    // 隐私模式 / 存储配额满：本地不落盘，不阻断本次会话内打卡
+  }
 }
 let checked = loadChecked()
 
@@ -181,7 +185,7 @@ function enterGame() {
 
   const container = $('app')
   // 清理二次进入时残留的旧画布与标签层
-  container.querySelectorAll('canvas, .label-layer').forEach((el) => el.remove())
+  container.querySelectorAll('canvas').forEach((el) => el.remove())
   world = new World(container)
 
   SPOTS.forEach((spot) => {
@@ -412,6 +416,7 @@ function enterSubMap(spot: SpotConfig, displayName = spot.name) {
   enteredId = spot.id
   markChecked(spot)
   world?.showSubMap(spot)
+  player?.setInputEnabled(false)
   audio.pauseBgm()
   audio.playNarration(spot.id)
   $('submap-title').textContent = displayName
@@ -431,6 +436,7 @@ function exitSubMap() {
   if (!subSpot || !player) return
   world?.hideSubMap()
   audio.resumeBgm()
+  player?.setInputEnabled(true)
   // 把玩家放到点位外侧，避免返回瞬间又落进触发半径
   const [x, z] = subSpot.position
   const exitedId = subSpot.id
@@ -623,7 +629,7 @@ btnJump.addEventListener('pointerdown', (e) => {
 })
 
 window.addEventListener('keydown', (e) => {
-  if (e.code === 'KeyV' || e.code === 'F5') { e.preventDefault(); toggleCamera() }
+  if (e.code === 'KeyV') { e.preventDefault(); toggleCamera() }
   else if (e.code === 'KeyT') cycleTime()
   else if (e.code === 'KeyN') toggleWeather()
   else if (e.code === 'KeyL') toggleLock()
@@ -655,7 +661,8 @@ function importCheckins(file: File) {
       const data = JSON.parse(String(reader.result)) as { checked?: unknown } | unknown[]
       const list: unknown = Array.isArray(data) ? data : (data as { checked?: unknown }).checked
       if (!Array.isArray(list)) throw new Error('格式不符')
-      const ids = list.filter((x): x is string => typeof x === 'string')
+      const knownIds = new Set([...SPOTS.map((s) => s.id), ...LANDMARKS.map((l) => l.id)])
+      const ids = list.filter((x): x is string => typeof x === 'string' && knownIds.has(x))
       checked = new Set(ids)
       saveChecked(checked)
       renderSpotList()
@@ -681,6 +688,9 @@ $('btn-back').addEventListener('click', () => {
   cancelAnimationFrame(raf)
   cursorHidden = false
   document.body.style.cursor = ''
+  // 若处于子地图，先释放瓦片渲染器并恢复主场景可见性，避免瓦片 GPU 资源泄漏
+  if (subSpot) world?.hideSubMap()
+  audio.resumeBgm()
   subSpot = null
   enteredId = null
   $('submap').classList.add('hidden')
@@ -743,6 +753,7 @@ function webGLAvailable(): boolean {
 
 if (!webGLAvailable()) {
   $('screen-loading').classList.add('hidden')
+  $('final-notice').classList.add('hidden')
   $('screen-nogl').classList.remove('hidden')
 } else {
   boot()

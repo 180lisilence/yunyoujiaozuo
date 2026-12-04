@@ -1,5 +1,4 @@
 import * as THREE from 'three'
-import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { TilesRenderer } from '3d-tiles-renderer/three'
 import { SPOTS, type SpotConfig } from '../data/spots'
@@ -79,7 +78,6 @@ export class World {
   renderer: THREE.WebGLRenderer
   scene: THREE.Scene
   camera: THREE.PerspectiveCamera
-  labelRenderer: CSS2DRenderer
 
   private container: HTMLElement
   private markers = new Map<string, THREE.Group>()
@@ -149,14 +147,6 @@ export class World {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
     container.appendChild(this.renderer.domElement)
     this.bindSubmapDrag()
-
-    this.labelRenderer = new CSS2DRenderer()
-    this.labelRenderer.setSize(container.clientWidth, container.clientHeight)
-    this.labelRenderer.domElement.classList.add('label-layer')
-    this.labelRenderer.domElement.style.position = 'absolute'
-    this.labelRenderer.domElement.style.top = '0'
-    this.labelRenderer.domElement.style.pointerEvents = 'none'
-    container.appendChild(this.labelRenderer.domElement)
 
     this.scene = new THREE.Scene()
     this.scene.background = new THREE.Color(0x0e1726)
@@ -1197,7 +1187,6 @@ export class World {
       w.geo.computeVertexNormals()
     }
     this.renderer.render(this.scene, this.camera)
-    this.labelRenderer.render(this.scene, this.camera)
   }
 
   /** 按当前时刻与天气，联动太阳、环境光、背景色与雾 */
@@ -1261,7 +1250,6 @@ export class World {
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
     this.renderer.setSize(w, h)
-    this.labelRenderer.setSize(w, h)
   }
 
   /** 释放场景内几何体、材质、贴图并移除标签层与渲染器 */
@@ -1278,7 +1266,25 @@ export class World {
       if (Array.isArray(material)) material.forEach(release)
       else if (material) release(material)
     })
-    this.labelRenderer.domElement.remove()
+    // 释放地标 GLB 缓存的源场景几何/材质（与克隆共享，dispose 幂等）
+    this.landmarkCache.forEach((root) => {
+      root.traverse((obj) => {
+        const mesh = obj as THREE.Mesh
+        if (mesh.geometry) mesh.geometry.dispose()
+        const material = mesh.material as THREE.Material | THREE.Material[] | undefined
+        const release = (m: THREE.Material) => {
+          const withMap = m as THREE.MeshStandardMaterial
+          if (withMap.map) withMap.map.dispose()
+          m.dispose()
+        }
+        if (Array.isArray(material)) material.forEach(release)
+        else if (material) release(material)
+      })
+    })
+    this.landmarkCache.clear()
+    // 兜底：退出时若仍挂着瓦片渲染器，一并释放
+    this.tilesRenderer?.dispose()
+    this.tilesRenderer = null
     this.renderer.dispose()
   }
 

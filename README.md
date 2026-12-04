@@ -1,4 +1,4 @@
-# 云游焦作 1.0
+# 云游焦作 1.1
 
 基于 Three.js 的网页端焦作三维漫游 Demo：选择人物角色进入三维地图，自由行走、切换俯瞰视角、查看景点介绍并打卡。**无登录系统**，打卡进度仅存浏览器本地。
 
@@ -7,7 +7,7 @@
 
 ## 技术栈
 - Three.js 0.169 + TypeScript 5.6 + Vite 5
-- 三角色 GLB（程序化低多边形占位）；WebAudio 程序化占位音频
+- 三角色 GLB 已接入模型加载（静态低模，骨骼动画待补，见 R1）；WebAudio 程序化占位音频
 - 本地存储：localStorage（打卡记录）
 
 ## 目录结构
@@ -18,7 +18,7 @@ yunyou-jiaozuo-1.0/
 ├── vite.config.ts
 ├── tsconfig.json
 ├── public/
-│   └── data/               # 后续放置离线数据/贴图
+│   └── data/               # 预留：后续放置离线数据/贴图（空目录，不入库）
 └── src/
     ├── main.ts             # 流程状态机、主循环、拾取、打卡、视角切换、音频接线
     ├── config/characters.ts# 可选角色配置
@@ -27,7 +27,7 @@ yunyou-jiaozuo-1.0/
     ├── character/Player.ts # 角色控制器、键盘移动、相机锁定、四态动画状态机
     ├── audio/audioManager.ts# WebAudio 占位 BGM/提示音、静音、暂停恢复
     ├── util/debug.ts       # 调试开关与 debugLog
-    └── ui/                 # 预留 UI 组件目录
+    └── ui/                 # 预留 UI 组件目录（空目录，不入库）
 ```
 
 ## 本地启动
@@ -43,7 +43,7 @@ npm run dev
 | W / A / S / D 或 ↑ ← ↓ → | 前后左右移动 |
 | Shift | 奔跑加速 |
 | Space | 跳跃 |
-| V 或 F5 | MC 风格三档视角循环：第一人称 → 后背第三人称 → 正面第三人称 |
+| V | MC 风格三档视角循环：第一人称 → 后背第三人称 → 正面第三人称 |
 | L / 锁定视角按钮 | 相机视角锁定/解锁 |
 | T | 时段循环（清晨/正午/黄昏/夜晚） |
 | N | 晴/雾天气切换 |
@@ -52,7 +52,7 @@ npm run dev
 
 
 ## 数据与模型替换
-- **角色**：在 `src/config/characters.ts` 增删角色；当前为程序化占位，接入 GLB 时在 `Player.ts` 用 `GLTFLoader` 替换身体/头部网格，并接 `AnimationMixer` 播放待机/行走动画。
+- **角色**：在 `src/config/characters.ts` 增删角色；当前三角色 GLB 已由 `Player.ts` 的 `GLTFLoader` 接入并替换占位体块，骨骼四态动画框架在位（`AnimationMixer` crossFade），绑骨带动画成品 GLB 待补（R1）。
 - **景点/沙盘**：在 `src/data/spots.ts` 维护点位；字段含名称、类别、类型（spot/sandtable）、简介、局部坐标、是否打卡。
 - **城市沙盘**：与景点同级，`type: 'sandtable'`；微缩体块在 `World.buildSandtable()` 生成，后续可替换为精细沙盘模型。
 - **真实坐标**：当前使用局部平面坐标；接入真实经纬度时，在 map 层统一做 Mercator/局部坐标换算。
@@ -74,7 +74,7 @@ npm run dev
 - 程序化地形起伏：统一高度采样函数，地面网格起伏，道路/建筑/树木/水面/点位/玩家落点贴合同一地表高度
 - 昼夜循环：太阳方位与光照随时间联动背景色、雾、环境光；可手动切换清晨/正午/黄昏/夜晚；支持晴/雾天气
 - 奔跑（Shift 加速 1.6 倍）与跳跃（Space），角色落地贴合地形；步行 4.5 m/s，主循环按真实帧间隔计时并钳制，高刷屏不再按帧数放大速度
-- MC 风格三档视角（F5/V 循环）：第一人称（眼部机位、隐藏自身模型、可见双臂）、后背第三人称、正面第三人称；俯仰角 ±90°，滚轮拉近推远
+- MC 风格三档视角（V 循环）：第一人称（眼部机位、隐藏自身模型、可见双臂）、后背第三人称、正面第三人称；俯仰角 ±90°，滚轮拉近推远
 - 网格街道路网（主次干道）+ 沿街高低错落建筑群；行道树沿街道布置
 - 程序化走动行人：沿街游走、摆臂摆腿、贴地形高度
 - 方向键（↑/↓/←/→）与 WASD 同等移动映射，浏览器滚动已拦截
@@ -83,7 +83,7 @@ npm run dev
 - 脚边黄色方向箭头标记前进朝向（仅第三人称漫游显示），按前方点地形高度贴合，坡面不陷入地下
 - 三处地标程序化建模：龙源湖电视塔、影视城牌坊、缝山针
 - 点位子地图：进入隐藏主场景，加载 `/tiles/<id>/tileset.json` 的 3D Tiles（b3dm）场景，支持拖动旋转；退出释放瓦片并恢复主场景
-- 9 个点位均具备精细 GLB 地标并封装为 3D Tiles 瓦片（`tools/blender/build_landmarks.py` + `tools/tiles/build_tilesets.mjs`）
+- 14 套 3D Tiles（9 个景点 + 5 个独立地标子地图），配套 17 个 GLB（`tools/blender/build_landmarks.py` + `tools/tiles/build_tilesets.mjs`）
 - 四态动画状态机（idle/walk/run/jump）+ AnimationMixer 接入框架；静态 GLB 走根节点起伏降级
 - WebAudio 占位音频：氛围 BGM、点位提示音、静音开关、子地图暂停/恢复
 - 打卡记录 JSON 导出 / 导入：设置菜单可导出 `yunyou-jiaozuo-checkin.json`，也可选择 JSON 导入恢复；纯本地文件，不联网
@@ -98,7 +98,7 @@ npm run dev
 
 ## 版本与基线
 - 当前版本：1.1.0（收尾版，不再新增功能；线上站点与已有地标/子地图保留）
-- 代码基线：`4fde6ba`；远端仓库 `https://github.com/180lisilence/yunyoujiaozuo`
+- 代码基线：以当前 `main` 分支 HEAD 为准（见 `git log`）；远端仓库 `https://github.com/180lisilence/yunyoujiaozuo`
 - 线上演示：https://180lisilence.github.io/yunyoujiaozuo/ （GitHub Pages，由 `.github/workflows/deploy-pages.yml` 自动部署）
 - 本地验收：`npm install && npm run build` 通过；preview 静态资源点检 73/73 返回 200
 

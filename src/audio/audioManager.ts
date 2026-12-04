@@ -52,12 +52,17 @@ class AudioManager {
   private startBgm() {
     if (this.started) return
     this.started = true
-    // 已挂载授权 BGM 音频：交给 <audio> 循环播放
+    // 已挂载授权 BGM 音频：交给 <audio> 循环播放；失败则回退程序化氛围垫底
     if (this.bgmAudio) {
-      this.bgmAudio.play().catch(() => {})
+      this.bgmAudio.play().catch(() => this.startAmbient())
       return
     }
-    // 无授权素材：柔和持续双音氛围垫底（占位 BGM）
+    this.startAmbient()
+  }
+
+  /** 无授权素材：柔和持续双音氛围垫底（占位 BGM） */
+  private startAmbient() {
+    if (!this.ctx) return
     ;[220, 330].forEach((freq) => {
       const osc = this.ctx!.createOscillator()
       osc.type = 'sine'
@@ -86,7 +91,7 @@ class AudioManager {
     a.loop = true
     a.volume = 0.5
     this.bgmAudio = a
-    if (this.started) a.play().catch(() => {})
+    if (this.started) a.play().catch(() => this.startAmbient())
   }
 
   /** 点位真人讲解：按点位 id 加载；素材缺失/失败回退提示音 */

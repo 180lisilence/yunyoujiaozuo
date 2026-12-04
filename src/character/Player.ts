@@ -65,6 +65,8 @@ export class Player {
   /** 加载成功后的 GLB 模型根节点；未加载或失败时为 null，使用程序化占位 */
   private glbRoot: THREE.Object3D | null = null
   private useGlb = false
+  /** 实例是否已 dispose；异步 GLB 回调据此丢弃过期结果 */
+  private disposed = false
   /** GLB 骨骼动画混合器；模型无骨骼动画时为 null，走程序化占位动画 */
   private mixer: THREE.AnimationMixer | null = null
   private clips: Record<string, THREE.AnimationClip> = {}
@@ -83,6 +85,8 @@ export class Player {
   cameraLocked = false
   /** 俯瞰模式下隐藏地面方向箭头 */
   private overviewHidden = false
+  /** 子地图/弹层打开时关闭角色移动输入，避免按键残留 */
+  private inputEnabled = true
   // 触屏摇杆：x 右移、y 前移
   private joy = new THREE.Vector2(0, 0)
   private joyId: number | null = null
@@ -114,12 +118,27 @@ export class Player {
     if (this.onGround) this.jumpRequested = true
   }
 
+  /** 开关角色移动输入；关闭时清空残留按键与摇杆，避免退出子地图后角色自行移动 */
+  public setInputEnabled(enabled: boolean) {
+    this.inputEnabled = enabled
+    if (!enabled) this.clearKeys()
+  }
+
+  /** 清空当前按下的移动键与摇杆向量 */
+  public clearKeys() {
+    this.keys.clear()
+    this.jumpRequested = false
+    this.joy.set(0, 0)
+    this.updateKnob()
+  }
+
   /** 异步加载 GLB 角色模型；成功后替换程序化占位，失败则保留占位回退 */
   private loadModel() {
     const loader = new GLTFLoader()
     loader.load(
       modelUrl(`/models/${this.config.id}.glb`),
       (gltf) => {
+        if (this.disposed) return
         const root = gltf.scene
         this.fitModel(root)
         for (const p of this.parts) this.group.remove(p)
@@ -278,6 +297,9 @@ export class Player {
   }
 
   private onKeyDown = (e: KeyboardEvent) => {
+    if (!this.inputEnabled) return
+    const el = e.target as HTMLElement | null
+    if (el && typeof el.closest === 'function' && el.closest('button, input, a, textarea, select')) return
     this.keys.add(e.code)
     if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault()
   }
@@ -649,7 +671,7 @@ export class Player {
     }
   }
 
-  /** MC F5 风格三档循环：第一人称 → 后背第三人称 → 正面第三人称 → 第一人称，返回当前档位 */
+  /** MC 风格三档循环：第一人称 → 后背第三人称 → 正面第三人称 → 第一人称，返回当前档位 */
   cycleView(): ViewMode {
     const order: ViewMode[] = ['first', 'back', 'front']
     const idx = order.indexOf(this.view)
@@ -722,6 +744,7 @@ export class Player {
   }
 
   dispose() {
+    this.disposed = true
     window.removeEventListener('keydown', this.onKeyDown)
     window.removeEventListener('keyup', this.onKeyUp)
     window.removeEventListener('mousedown', this.onMouseDown)
