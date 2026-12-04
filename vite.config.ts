@@ -1,6 +1,8 @@
 import { defineConfig } from 'vite'
 
 export default defineConfig({
+  // GitHub Pages 项目站子路径；本地 dev 下 BASE_URL 仍为 '/'
+  base: '/yunyoujiaozuo/',
   server: {
     port: 5173,
     open: true,

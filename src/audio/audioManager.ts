@@ -12,6 +12,8 @@
  * 素材就位前无需改动主流程，全部走程序化占位回退。
  */
 
+import { assetUrl } from '../config/assets'
+
 class AudioManager {
   private ctx: AudioContext | null = null
   private master: GainNode | null = null
@@ -89,7 +91,7 @@ class AudioManager {
 
   /** 点位真人讲解：按点位 id 加载；素材缺失/失败回退提示音 */
   playNarration(spotId: string) {
-    const url = `/audio/narration/${spotId}.wav`
+    const url = assetUrl(`/audio/narration/${spotId}.wav`)
     const a = new Audio()
     a.src = url
     a.volume = 1

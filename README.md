@@ -2,7 +2,7 @@
 
 基于 Three.js 的网页端焦作三维漫游 Demo：选择人物角色进入三维地图，自由行走、切换俯瞰视角、查看景点介绍并打卡。**无登录系统**，打卡进度仅存浏览器本地。
 
-- 线上演示：`http://206.187.214.190:8888`（HTTP 演示环境，详见 `docs/风险.md` R4）
+- 线上演示：https://180lisilence.github.io/yunyoujiaozuo/ （GitHub Pages，main 推送后 Actions 自动构建部署）
 - 调试模式：URL 加 `?debug=1` 常显调试 HUD，`~` 切换光标与面板
 
 ## 技术栈
@@ -99,7 +99,7 @@ npm run dev
 ## 版本与基线
 - 当前版本：1.1.0（收尾版，不再新增功能；线上站点与已有地标/子地图保留）
 - 代码基线：`4fde6ba`；远端仓库 `https://github.com/180lisilence/yunyoujiaozuo`
-- 线上演示：`http://206.187.214.190:8888`（HTTP 演示环境，见 `docs/风险.md` R4）
+- 线上演示：https://180lisilence.github.io/yunyoujiaozuo/ （GitHub Pages，由 `.github/workflows/deploy-pages.yml` 自动部署）
 - 本地验收：`npm install && npm run build` 通过；preview 静态资源点检 73/73 返回 200
 
 ## 备注

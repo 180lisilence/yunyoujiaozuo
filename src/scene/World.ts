@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { TilesRenderer } from '3d-tiles-renderer/three'
 import { SPOTS, type SpotConfig } from '../data/spots'
 import { LANDMARKS, type LandmarkCategory, type LandmarkConfig } from '../data/landmarks'
-import { modelUrl } from '../config/assets'
+import { modelUrl, assetUrl } from '../config/assets'
 import { grassTexture, roadTexture, wallTexture, waterTexture } from '../textures/TextureFactory'
 import { heightAt } from './terrain'
 import type { Obstacle } from '../character/Player'
@@ -1074,7 +1074,7 @@ export class World {
   /** 加载点位 3D Tiles；成功后隐藏程序化占位与展示牌，失败保留回退 */
   private mountTiles(spot: SpotConfig, group: THREE.Group) {
     try {
-      const tiles = new TilesRenderer(`/tiles/${spot.id}/tileset.json`)
+      const tiles = new TilesRenderer(assetUrl(`/tiles/${spot.id}/tileset.json`))
       this.tilesRenderer = tiles
       // 外层 yaw 组负责交互旋转，避免与 TilesRenderer 自身矩阵更新冲突
       const yaw = new THREE.Group()

@@ -5,7 +5,14 @@
  */
 export const ASSET_VERSION = 'r1-20261129e'
 
+/** 拼接带 base 前缀的 public 资源地址（兼容 GitHub Pages 子路径部署） */
+export function assetUrl(path: string): string {
+  const base = (import.meta.env.BASE_URL || '/').replace(/\/$/, '')
+  const p = path.replace(/^\//, '')
+  return `${base}/${p}`
+}
+
 /** 拼接带版本号的模型地址 */
 export function modelUrl(path: string): string {
-  return `${path}?v=${ASSET_VERSION}`
+  return `${assetUrl(path)}?v=${ASSET_VERSION}`
 }

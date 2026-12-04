@@ -7,6 +7,7 @@ import { SPOTS, type SpotConfig } from './data/spots'
 import { LANDMARKS, type LandmarkConfig } from './data/landmarks'
 import { DEBUG } from './util/debug'
 import { audio } from './audio/audioManager'
+import { assetUrl } from './config/assets'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T
@@ -209,7 +210,7 @@ function enterGame() {
   setPanelTab(panelTab)
   bindCanvasPick()
   // 挂载静态 BGM 轨道；无授权素材时回退程序化氛围音
-  audio.setBgmTrack('/audio/bgm.wav')
+  audio.setBgmTrack(assetUrl('/audio/bgm.wav'))
   // 首次用户交互（点击/按键）解锁 AudioContext 并启动 BGM
   const unlockAudio = () => audio.unlock()
   window.addEventListener('pointerdown', unlockAudio, { once: true })
