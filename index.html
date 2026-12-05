@@ -19,7 +19,7 @@
       .screen { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 20; }
       .hidden { display: none !important; }
 
-      /* 进入网页后的第一层：收尾提示 */
+      /* 进入网页后的第一层：更新公告 */
       #final-notice { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(6, 12, 22, .84); backdrop-filter: blur(8px); }
       .final-notice-card {
         width: min(430px, 100%);
@@ -37,6 +37,10 @@
       .final-notice-card h2 { font-size: 22px; letter-spacing: 2px; margin-bottom: 14px; }
       .final-notice-card .lead { font-size: 16px; font-weight: 600; color: #ffffff; margin-bottom: 10px; }
       .final-notice-card p { font-size: 14px; line-height: 1.75; color: #b8c6d8; margin-bottom: 18px; }
+      .notice-list { list-style: none; text-align: left; margin: 0 0 16px; padding: 0; }
+      .notice-list li { font-size: 13px; line-height: 1.6; color: #cdd9e8; padding-left: 16px; position: relative; margin-bottom: 8px; }
+      .notice-list li::before { content: "·"; position: absolute; left: 4px; color: #7fd4ff; font-weight: 700; }
+      .notice-note { font-size: 12px; color: #8fa3bb; margin-bottom: 18px; }
       .notice-btn { width: 100%; padding: 12px; border: none; border-radius: 10px; background: #4ea1ff; color: #ffffff; font-size: 15px; font-weight: 600; cursor: pointer; touch-action: manipulation; }
       @media (max-width: 900px), (max-height: 520px) {
         #final-notice { padding: 14px; }
@@ -44,6 +48,9 @@
         .final-notice-card h2 { font-size: 19px; margin-bottom: 10px; }
         .final-notice-card .lead { font-size: 14px; }
         .final-notice-card p { font-size: 12px; line-height: 1.65; margin-bottom: 14px; }
+        .notice-list { margin-bottom: 12px; }
+        .notice-list li { font-size: 12px; margin-bottom: 6px; }
+        .notice-note { font-size: 11px; margin-bottom: 14px; }
         .notice-btn { padding: 10px; font-size: 14px; }
       }
 
@@ -297,14 +304,24 @@
   </head>
   <body>
     <div id="app">
-      <!-- 进入网页第一层：收尾提示 -->
+      <!-- 进入网页第一层：更新公告 -->
       <div id="final-notice" role="dialog" aria-modal="true" aria-labelledby="final-notice-title">
         <div class="final-notice-card">
-          <div class="final-notice-kicker">项目状态</div>
-          <h2 id="final-notice-title">收尾公告</h2>
-          <p class="lead">此软件已收尾。</p>
-          <p>云游焦作 1.1.0 是最后一个版本，后续不再新增功能。线上站点、已有地标与子地图继续保留。</p>
-          <button id="final-notice-ok" class="notice-btn">知道了</button>
+          <div class="final-notice-kicker">版本更新</div>
+          <h2 id="final-notice-title">更新公告</h2>
+          <p class="lead">云游焦作 1.1.0</p>
+          <p>本轮在纯前端范围内优化性能与本地收藏体验，主要更新如下：</p>
+          <ul class="notice-list">
+            <li>设备性能分级：按机型分高 / 中 / 低三档，自适应清晰度与阴影，低端机更流畅</li>
+            <li>树木实例化渲染：行道树共享几何实例绘制，降低同屏绘制开销</li>
+            <li>加载分包细化：三维瓦片引擎独立打包，首屏加载更轻</li>
+            <li>本地成就图鉴：记录地标浏览与景点打卡进度，页签显示完成度</li>
+            <li>足迹纪念卡：本地生成竖版 PNG 纪念卡，含打卡足迹与完成度</li>
+            <li>讲解音频释放：切换点位与退出子地图时停止旧讲解，避免残留</li>
+            <li>窄屏触屏回归：修复矮横屏下完成度进度行被隐藏的问题</li>
+          </ul>
+          <p class="notice-note">打卡、图鉴与纪念卡均保存在本机浏览器，不联网、不设账号。</p>
+          <button id="final-notice-ok" class="notice-btn">开始漫游</button>
         </div>
       </div>
 

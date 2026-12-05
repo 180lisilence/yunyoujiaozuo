@@ -101,7 +101,7 @@ npm run dev
 - 窄屏触屏：已用 Pixel 5 / API34 模拟器（横屏 CSS 视口 802×268）回归启动 → 选角 → 摇杆 / 跳跃 / 环视 → 图鉴计数 → 设置菜单 → 子地图 → 纪念卡导出链路；双指捏合缩放手势状态机与真实直板机 390×844 观感、帧率 / 发热仍待真机复验（R9）
 
 ## 版本与基线
-- 当前版本：1.1.0（收尾版，不再新增功能；线上站点与已有地标/子地图保留）
+- 当前版本：1.1.0（性能分级 / 树木实例化 / 本地图鉴与纪念卡；线上站点与已有地标 / 子地图保留）
 - 代码基线：以当前 `main` 分支 HEAD 为准（见 `git log`）；远端仓库 `https://github.com/180lisilence/yunyoujiaozuo`
 - 线上演示：https://180lisilence.github.io/yunyoujiaozuo/ （GitHub Pages，由 `.github/workflows/deploy-pages.yml` 自动部署）
 - 本地验收：`npm install && npm run build` 通过；preview 静态资源点检 73/73 返回 200
