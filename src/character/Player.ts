@@ -9,17 +9,20 @@ const RUN_MULTIPLIER = 1.7
 // 动画剪辑自身对应的位移速度（米/秒），用于换算播放倍率
 const WALK_ANIM_SPEED = 2.5
 const RUN_ANIM_SPEED = 4.6
-const CAM_DISTANCE = 12
-const MIN_DISTANCE = 3
-const MAX_DISTANCE = 20
+const CAM_DISTANCE = 7.5
+const MIN_DISTANCE = 2.6
+const MAX_DISTANCE = 14
 const EYE_HEIGHT = 1.7
 const PLAYER_RADIUS = 0.5
 const JUMP_SPEED = 9
 const GRAVITY = 22
+/** 俯仰钳制：第三人称略留上限，避免机位贴地/穿头 */
+const PITCH_MAX = 1.35
+const PITCH_MIN = -1.2
 /** 脚底相对地表的补偿；地面网格加密后直接贴地，不再额外抬升，避免悬空 */
 const FOOT_LIFT = 0
-/** MC 风格三档视角：第一人称 / 后背第三人称 / 正面第三人称 */
-type ViewMode = 'first' | 'back' | 'front'
+/** MC 原生两档视角：第一人称 / 后背第三人称 */
+type ViewMode = 'first' | 'back'
 
 // 程序化人物固定配色
 const SKIN_COLOR = 0xf2c9a0
@@ -77,10 +80,14 @@ export class Player {
   private vy = 0
   private yOffset = 0
   private onGround = true
-  // MC 风格三档视角
+  // MC 原生两档视角
   private view: ViewMode = 'back'
   /** 第三人称观察距离（滚轮调节） */
   private camDistance = CAM_DISTANCE
+  /** 相机平滑跟随目标位置；切档/瞬移时由本帧目标初始化，避免机位跳变 */
+  private camTarget = new THREE.Vector3()
+  /** 是否已有上一帧相机位置（首帧/切档后初始化用） */
+  private camSeeded = false
   /** 相机视角锁定：锁定后鼠标/触摸不再环视，相机追尾角色后背 */
   cameraLocked = false
   /** 俯瞰模式下隐藏地面方向箭头 */
@@ -321,7 +328,7 @@ export class Player {
     this.lastX = e.clientX
     this.lastY = e.clientY
     this.yaw -= dx * 0.005
-    this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.003, -1.35, 1.35)
+    this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.003, PITCH_MIN, PITCH_MAX)
   }
 
   /** 触摸是否落在需要点击的 UI 上：是则不拦截默认行为，否则列表/按钮点不动 */
@@ -369,7 +376,7 @@ export class Player {
         this.lastX = t.clientX
         this.lastY = t.clientY
         this.yaw -= dx * 0.005
-        this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.003, -1.35, 1.35)
+        this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.003, PITCH_MIN, PITCH_MAX)
       }
     }
   }
@@ -386,7 +393,7 @@ export class Player {
     }
   }
 
-  /** 滚轮：第三人称拉近/推远观察距离（MC 第三人称滚轮调距） */
+  /** 滚轮：后背第三人称拉近/推远观察距离 */
   private onWheel = (e: WheelEvent) => {
     if (this.view === 'first') return
     this.camDistance = THREE.MathUtils.clamp(
@@ -543,13 +550,27 @@ export class Player {
       Math.cos(this.yaw) * Math.cos(this.pitch),
     )
 
+    // 帧率无关的平滑系数
+    const fpT = 1 - Math.exp(-10 * dt)
+    const tpsT = 1 - Math.exp(-12 * dt)
+    // 切换档位 / 首帧时直接把目标与相机钉到本帧机位，避免跨档机位跳变
+    if (!this.camSeeded) {
+      const seed = this.view === 'first'
+        ? this.group.position.clone().setY(this.group.position.y + EYE_HEIGHT)
+        : this.desiredCameraPos(forward, occluders)
+      this.camTarget.copy(seed)
+      camera.position.copy(this.camTarget)
+      this.camSeeded = true
+    }
+
     if (this.view === 'first') {
       // 第一人称：相机在眼部，视线沿 yaw/pitch 方向
       const eye = this.group.position.clone()
       eye.y += EYE_HEIGHT
       // 地形下限保护：避免下坡/俯仰时机位陷入地面
       eye.y = Math.max(eye.y, this.heightFn(eye.x, eye.z) + 0.5)
-      camera.position.copy(eye)
+      this.camTarget.copy(eye)
+      camera.position.lerp(this.camTarget, fpT)
       camera.lookAt(eye.clone().add(lookDir))
       // 挂第一人称手臂到相机，走路轻微摆动
       if (this.fpArms.parent !== camera) camera.add(this.fpArms)
@@ -559,30 +580,11 @@ export class Player {
       this.fpArmL.rotation.x = 0.3 - swing
     } else {
       this.fpArms.visible = false
-      // 第三人称：back 机位在角色身后（-forward），front 机位在脸前方（+forward）
-      const sign = this.view === 'front' ? 1 : -1
-      const horiz = forward.clone().multiplyScalar(sign * this.camDistance * Math.cos(this.pitch))
-      const desired = this.group.position.clone().add(horiz)
-      desired.y += 1.2 + Math.sin(this.pitch) * this.camDistance * 0.4
-
-      // 遮挡避让：从眼部到目标机位做射线，中途被建筑/树/沙盘挡住时拉近到遮挡点前
-      const eye = this.group.position.clone()
-      eye.y += 1.6
-      const rayDir = desired.clone().sub(eye)
-      const camDist = rayDir.length()
-      rayDir.normalize()
-      this.camRay.set(eye, rayDir)
-      this.camRay.far = camDist
-      const hits = this.camRay.intersectObjects(occluders, false)
-      let camPos = desired
-      if (hits.length > 0) {
-        camPos = eye.clone().addScaledVector(rayDir, Math.max(1.2, hits[0].distance - 0.6))
-      }
-      // 地形下限保护：相机机位不得低于地表，避免下坡/俯仰穿地
-      const camGround = this.heightFn(camPos.x, camPos.z)
-      camPos.y = Math.max(camPos.y, camGround + 0.35)
-      camera.position.lerp(camPos, 0.12)
-      // 看向角色身体中心：back 看后背，front 看正面
+      // 第三人称后背机位：沿视线水平反方向后撤，俯仰决定抬高/下压
+      const desired = this.desiredCameraPos(forward, occluders)
+      this.camTarget.copy(desired)
+      camera.position.lerp(this.camTarget, tpsT)
+      // 看向角色身体中心
       const target = this.group.position.clone()
       target.y += 1.4
       camera.lookAt(target)
@@ -671,11 +673,47 @@ export class Player {
     }
   }
 
-  /** MC 风格三档循环：第一人称 → 后背第三人称 → 正面第三人称 → 第一人称，返回当前档位 */
+  /**
+   * 计算后背第三人称目标机位：沿水平后视方向后撤 camDistance，俯仰决定机位高度。
+   * 带眼部→机位遮挡射线避让（被建筑/树/沙盘挡住时拉近到遮挡点前留缓冲），
+   * 并做地形下限保护，避免下坡/俯仰穿地。
+   */
+  private desiredCameraPos(
+    forward: THREE.Vector3,
+    occluders: THREE.Object3D[],
+  ): THREE.Vector3 {
+    // 后视水平向量：与水平前向相反
+    const back = forward.clone().multiplyScalar(-1)
+    const horiz = back.multiplyScalar(this.camDistance * Math.cos(this.pitch))
+    const desired = this.group.position.clone().add(horiz)
+    desired.y += 1.35 + Math.sin(this.pitch) * this.camDistance * 0.45
+
+    // 遮挡避让：从眼部到目标机位做射线，中途被挡住时拉近到遮挡点前
+    const eye = this.group.position.clone()
+    eye.y += 1.6
+    const rayDir = desired.clone().sub(eye)
+    const camDist = rayDir.length()
+    if (camDist > 1e-4) {
+      rayDir.normalize()
+      this.camRay.set(eye, rayDir)
+      this.camRay.far = camDist
+      const hits = this.camRay.intersectObjects(occluders, false)
+      if (hits.length > 0) {
+        // 留 0.55m 缓冲贴在遮挡面前；最低不低于眼部后方 1.1m，避免贴脸穿模
+        desired.copy(eye).addScaledVector(rayDir, Math.max(1.1, hits[0].distance - 0.55))
+      }
+    }
+    // 地形下限保护：相机机位不得低于地表
+    const camGround = this.heightFn(desired.x, desired.z)
+    desired.y = Math.max(desired.y, camGround + 0.35)
+    return desired
+  }
+
+  /** MC 原生两档循环：第一人称 ↔ 后背第三人称，返回当前档位 */
   cycleView(): ViewMode {
-    const order: ViewMode[] = ['first', 'back', 'front']
-    const idx = order.indexOf(this.view)
-    this.view = order[(idx + 1) % order.length]
+    this.view = this.view === 'first' ? 'back' : 'first'
+    // 切档后下一帧重新钉机位，避免跨档机位跳变
+    this.camSeeded = false
     return this.view
   }
 

@@ -630,7 +630,7 @@ const btnWeather = $<HTMLButtonElement>('btn-weather')
 
 function toggleCamera() {
   const v = player?.cycleView() ?? 'back'
-  btnCamera.textContent = v === 'first' ? '第一人称' : v === 'front' ? '正面视角' : '后背视角'
+  btnCamera.textContent = v === 'first' ? '第一人称' : '后背视角'
   syncCrosshair()
 }
 function toggleLock() {
