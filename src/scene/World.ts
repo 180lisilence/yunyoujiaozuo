@@ -4,6 +4,7 @@ import { TilesRenderer } from '3d-tiles-renderer/three'
 import { SPOTS, type SpotConfig } from '../data/spots'
 import { LANDMARKS, type LandmarkCategory, type LandmarkConfig } from '../data/landmarks'
 import { modelUrl, assetUrl } from '../config/assets'
+import { detectProfile, type TierProfile } from '../config/deviceTier'
 import { grassTexture, roadTexture, wallTexture, waterTexture } from '../textures/TextureFactory'
 import { heightAt } from './terrain'
 import type { Obstacle } from '../character/Player'
@@ -126,6 +127,8 @@ export class World {
   /** 地标 GLB 加载器与缓存（共享源场景，挂载时克隆） */
   private landmarkLoader = new GLTFLoader()
   private landmarkCache = new Map<string, THREE.Group>()
+  /** 当前设备档位配置（DPR / 抗锯齿 / 阴影） */
+  private profile: TierProfile
 
   private ambient!: THREE.AmbientLight
   private hemi!: THREE.HemisphereLight
@@ -140,10 +143,14 @@ export class World {
   constructor(container: HTMLElement) {
     this.container = container
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: true })
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+    this.profile = detectProfile()
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: this.profile.antialias,
+      powerPreference: 'high-performance',
+    })
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.profile.maxDpr))
     this.renderer.setSize(container.clientWidth, container.clientHeight)
-    this.renderer.shadowMap.enabled = true
+    this.renderer.shadowMap.enabled = this.profile.shadows
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
     container.appendChild(this.renderer.domElement)
     this.bindSubmapDrag()
@@ -181,8 +188,8 @@ export class World {
     this.scene.add(this.hemi)
 
     this.sun = new THREE.DirectionalLight(0xfff2dd, 1.1)
-    this.sun.castShadow = true
-    this.sun.shadow.mapSize.set(1024, 1024)
+    this.sun.castShadow = this.profile.shadows
+    this.sun.shadow.mapSize.set(this.profile.shadowMapSize, this.profile.shadowMapSize)
     this.sun.shadow.camera.left = -100
     this.sun.shadow.camera.right = 100
     this.sun.shadow.camera.top = 100
@@ -318,7 +325,10 @@ export class World {
       return seed / 233280
     }
 
-    const addTree = (x: number, z: number) => {
+    // 先按既有避让规则收集候选树位，再用两个 InstancedMesh 一次性绘制，
+    // 避免每棵树各占一个 draw call。
+    const slots: { x: number; z: number; s: number; y: number }[] = []
+    const tryAdd = (x: number, z: number) => {
       if (this.nearSpot(x, z)) return
       if (this.nearLandmark(x, z)) return
       // 路口交叉处留空，避免行道树挤在十字路口
@@ -330,15 +340,7 @@ export class World {
       )
       if (nearBuilding) return
       const s = 0.8 + rand() * 0.5
-      const baseY = heightAt(x, z)
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.25 * s, 0.35 * s, 1.6 * s, 6), trunkMat)
-      trunk.position.set(x, baseY + 0.8 * s, z)
-      const leaf = new THREE.Mesh(new THREE.SphereGeometry(1.4 * s, 8, 8), leafMat)
-      leaf.position.set(x, baseY + 2.4 * s, z)
-      leaf.castShadow = true
-      this.scene.add(trunk, leaf)
-      this.occluders.push(trunk, leaf)
-      this.obstacles.push({ x, z, radius: 0.6 })
+      slots.push({ x, z, s, y: heightAt(x, z) })
     }
 
     // 沿横路（z=0）与竖路（x=0）两侧成行布置行道树
@@ -346,11 +348,41 @@ export class World {
     const STEP = 14
     const OFF = 6.5
     for (let p = -SPAN; p <= SPAN; p += STEP) {
-      addTree(p, OFF)
-      addTree(p, -OFF)
-      addTree(OFF, p)
-      addTree(-OFF, p)
+      tryAdd(p, OFF)
+      tryAdd(p, -OFF)
+      tryAdd(OFF, p)
+      tryAdd(-OFF, p)
     }
+
+    if (slots.length === 0) return
+
+    const trunkGeo = new THREE.CylinderGeometry(0.25, 0.35, 1.6, 6)
+    const leafGeo = new THREE.SphereGeometry(1.4, 8, 8)
+    const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, slots.length)
+    const leaves = new THREE.InstancedMesh(leafGeo, leafMat, slots.length)
+    const m = new THREE.Matrix4()
+    const q = new THREE.Quaternion()
+    const v = new THREE.Vector3()
+    const sc = new THREE.Vector3()
+
+    slots.forEach((t, i) => {
+      sc.setScalar(t.s)
+      v.set(t.x, t.y + 0.8 * t.s, t.z)
+      m.compose(v, q, sc)
+      trunks.setMatrixAt(i, m)
+      v.set(t.x, t.y + 2.4 * t.s, t.z)
+      m.compose(v, q, sc)
+      leaves.setMatrixAt(i, m)
+      this.obstacles.push({ x: t.x, z: t.z, radius: 0.6 })
+    })
+
+    trunks.castShadow = this.profile.shadows
+    leaves.castShadow = this.profile.shadows
+    trunks.instanceMatrix.needsUpdate = true
+    leaves.instanceMatrix.needsUpdate = true
+    this.scene.add(trunks, leaves)
+    // 实例网格同样参与相机遮挡射线检测
+    this.occluders.push(trunks, leaves)
   }
 
   /** 水域点位：铺设可起伏的水面平面，纹理漂移 + 顶点正弦波纹 */
@@ -916,6 +948,20 @@ export class World {
     return this.occluders
   }
 
+  /** 渲染性能与档位快照（调试面板与后续性能预算观测使用） */
+  getPerformanceInfo() {
+    const info = this.renderer.info
+    return {
+      tier: this.profile.tier,
+      tierLabel: this.profile.label,
+      dpr: Number(this.renderer.getPixelRatio().toFixed(2)),
+      calls: info.render.calls,
+      triangles: info.render.triangles,
+      geometries: info.memory.geometries,
+      textures: info.memory.textures,
+    }
+  }
+
   /** 视角定位到指定点位上方（骨架：直接设置，平滑过渡后续迭代） */
   flyTo(position: [number, number]) {
     const [x, z] = position
@@ -1255,6 +1301,8 @@ export class World {
   /** 释放场景内几何体、材质、贴图并移除标签层与渲染器 */
   dispose() {
     this.scene.traverse((obj) => {
+      const inst = obj as THREE.InstancedMesh
+      if (inst.isInstancedMesh) inst.dispose()
       const mesh = obj as THREE.Mesh
       if (mesh.geometry) mesh.geometry.dispose()
       const material = mesh.material as THREE.Material | THREE.Material[] | undefined

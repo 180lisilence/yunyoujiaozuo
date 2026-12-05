@@ -86,6 +86,8 @@
       #spot-list ul { list-style: none; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; min-height: 0; }
       #spot-list li { padding: 8px 10px; border-radius: 8px; font-size: 13px; cursor: pointer; margin-bottom: 6px; background: #1c2c42; }
       #spot-list li.checked { border-left: 3px solid #52d98a; }
+      .progress-line { font-size: 11px; opacity: .85; margin: -4px 0 8px; color: #7fd4ff; flex: 0 0 auto; }
+      #landmark-ul li.visited { border-left-color: #52d98a; opacity: .92; }
       #landmark-filters { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; flex: 0 0 auto; }
       #landmark-filters button { padding: 3px 7px; border: none; border-radius: 10px; background: #1c2c42; color: #9fb0c5; font-size: 11px; cursor: pointer; }
       #landmark-filters button.active { background: #2b4a70; color: #e8eef7; }
@@ -279,6 +281,7 @@
         /* 图鉴在 270px 浏览器视口下让出列表高度：隐藏冗余标题/筛选，保留页签与列表 */
         #spot-list { top: 60px; max-height: calc(100% - 172px); padding: 8px; }
         #spot-list h4, #landmark-filters { display: none; }
+        #spot-progress { font-size: 10px; margin: -2px 0 6px; }
         .panel-tabs { margin-bottom: 6px; }
         .panel-tabs button { padding: 4px 6px; }
         #spot-list li { min-height: 36px; padding: 6px 9px; margin-bottom: 5px; }
@@ -339,6 +342,7 @@
             <button id="btn-time">正午</button>
             <button id="btn-weather">晴天</button>
             <button id="btn-export-check">导出打卡</button>
+            <button id="btn-export-card">生成纪念卡</button>
             <button id="btn-import-check">导入打卡</button>
             <button id="btn-back">返回选角</button>
           </div>
@@ -350,6 +354,7 @@
           </div>
           <div id="spot-pane">
             <h4>景点 / 沙盘</h4>
+            <div id="spot-progress" class="progress-line"></div>
             <ul id="spot-ul"></ul>
           </div>
           <div id="landmark-pane" class="hidden">

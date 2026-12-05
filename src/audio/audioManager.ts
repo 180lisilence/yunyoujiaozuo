@@ -94,16 +94,30 @@ class AudioManager {
     if (this.started) a.play().catch(() => this.startAmbient())
   }
 
+  /** 停止并释放当前点位讲解音频（退出子地图 / 返回选角 / 切换点位时调用） */
+  stopNarration() {
+    if (this.narrationAudio) {
+      this.narrationAudio.pause()
+      this.narrationAudio.removeAttribute('src')
+      this.narrationAudio.load()
+      this.narrationAudio = null
+    }
+  }
+
   /** 点位真人讲解：按点位 id 加载；素材缺失/失败回退提示音 */
   playNarration(spotId: string) {
+    this.stopNarration()
     const url = assetUrl(`/audio/narration/${spotId}.wav`)
     const a = new Audio()
     a.src = url
     a.volume = 1
-    const onFail = () => this.playChime()
+    const onFail = () => {
+      this.playChime()
+      // 失败段不再保留引用，避免无效 Audio 对象残留
+      if (this.narrationAudio === a) this.narrationAudio = null
+    }
     a.addEventListener('error', onFail, { once: true })
     a.play().catch(onFail)
-    if (this.narrationAudio) this.narrationAudio.pause()
     this.narrationAudio = a
   }
 

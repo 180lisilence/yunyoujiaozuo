@@ -13,6 +13,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T
 
 const CHECK_KEY = 'yyjz-checked-spots'
+const VISIT_KEY = 'yyjz-visited-landmarks'
 
 let world: World | null = null
 let player: Player | null = null
@@ -62,6 +63,48 @@ function saveChecked(set: Set<string>) {
   }
 }
 let checked = loadChecked()
+
+/** 地标浏览图鉴：点开过信息卡的地标 id（纯本地，与打卡集合分开存储） */
+function loadVisited(): Set<string> {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(VISIT_KEY) || '[]'))
+  } catch {
+    return new Set()
+  }
+}
+function saveVisited(set: Set<string>) {
+  try {
+    localStorage.setItem(VISIT_KEY, JSON.stringify([...set]))
+  } catch {
+    // 隐私模式 / 配额满：本次会话内保留，不落盘
+  }
+}
+let visited = loadVisited()
+
+/** 可打卡景点全集（完成度统计口径） */
+const CHECKABLE_SPOTS = SPOTS.filter((s) => s.checkable)
+
+function spotProgress() {
+  const total = CHECKABLE_SPOTS.length
+  const done = CHECKABLE_SPOTS.filter((s) => checked.has(s.id)).length
+  return { done, total, pct: total ? Math.round((done / total) * 100) : 0 }
+}
+
+function landmarkProgress() {
+  const total = LANDMARKS.length
+  const done = LANDMARKS.filter((l) => visited.has(l.id)).length
+  return { done, total, pct: total ? Math.round((done / total) * 100) : 0 }
+}
+
+/** 刷新景点完成度行与地标浏览计数（页签角标） */
+function refreshProgress() {
+  const sp = spotProgress()
+  const spotBar = $('spot-progress')
+  if (spotBar) spotBar.textContent = `已打卡 ${sp.done}/${sp.total} · ${sp.pct}%`
+  const lp = landmarkProgress()
+  const count = $('landmark-count')
+  if (count) count.textContent = `${lp.done}/${lp.total}`
+}
 
 /* ---------- 竖屏横屏引导：仅触屏竖屏时显示遮罩 ---------- */
 function detectTouchDevice() {
@@ -168,13 +211,17 @@ function ensureDebugPanel() {
 function updateDebugPanel() {
   if (!debugPanel || !debugPanelVisible || !player) return
   const d = player.getDebugInfo()
+  const perf = world?.getPerformanceInfo()
   debugPanel.textContent =
     `keys: [${d.keys.join(',')}]\n` +
     `pos: ${d.x.toFixed(2)}, ${d.y.toFixed(2)}, ${d.z.toFixed(2)}\n` +
     `move: ${d.moveX.toFixed(2)}, ${d.moveZ.toFixed(2)}\n` +
     `yaw: ${d.yaw.toFixed(2)}  pitch: ${d.pitch.toFixed(2)}\n` +
     `push: ${d.pushCount}  ground: ${d.onGround}  view: ${d.view}  dist: ${d.camDistance.toFixed(1)}  lock: ${d.cameraLocked}\n` +
-    `fps: ${fps}`
+    `fps: ${fps}` +
+    (perf
+      ? `\ntier: ${perf.tierLabel}(${perf.tier})  dpr:${perf.dpr}  calls:${perf.calls}  tris:${perf.triangles}  geo:${perf.geometries}  tex:${perf.textures}`
+      : '')
 }
 
 /* ---------- 进入游戏 ---------- */
@@ -193,7 +240,6 @@ function enterGame() {
     if (spot.type === 'sandtable') world!.buildSandtable(spot)
   })
   LANDMARKS.forEach((landmark) => world!.addLandmarkMarker(landmark))
-  $('landmark-count').textContent = String(LANDMARKS.length)
 
   player = new Player(selected, (x, z) => world!.getHeightAt(x, z))
   // 出生在纵向道路中央开阔段，避免落在随机建筑/树木包围里被碰撞推住
@@ -255,6 +301,7 @@ function renderSpotList() {
     })
     ul.appendChild(li)
   })
+  refreshProgress()
 }
 
 /* ---------- 信息面板 ---------- */
@@ -283,6 +330,7 @@ function showInfo(spot: SpotConfig) {
     document.querySelectorAll<HTMLElement>('#spot-ul li').forEach((li) => {
       if (li.dataset.spotId === spot.id) li.classList.add('checked')
     })
+    refreshProgress()
   }
 }
 
@@ -336,6 +384,15 @@ function showLandmarkInfo(landmark: LandmarkConfig) {
   }
   $('info-panel').classList.remove('hidden')
   document.body.classList.add('info-open')
+  // 记入本地地标浏览图鉴（不联网、不设账号）
+  if (!visited.has(landmark.id)) {
+    visited.add(landmark.id)
+    saveVisited(visited)
+    document.querySelectorAll<HTMLElement>('#landmark-ul li').forEach((li) => {
+      if (li.dataset.landmarkId === landmark.id) li.classList.add('visited')
+    })
+  }
+  refreshProgress()
 }
 
 /** 地标图鉴：按分类筛选，点击后切俯瞰并飞到点位 */
@@ -346,6 +403,7 @@ function renderLandmarkList() {
     (landmark) => {
       const li = document.createElement('li')
       li.dataset.landmarkId = landmark.id
+      if (visited.has(landmark.id)) li.classList.add('visited')
       li.style.borderLeftColor = LANDMARK_UI_COLORS[landmark.category] ?? '#4ea1ff'
       li.innerHTML = `${landmark.name}<span class="tag">${landmark.badge ?? landmark.category}</span>`
       li.addEventListener('click', () => {
@@ -356,6 +414,7 @@ function renderLandmarkList() {
       ul.appendChild(li)
     },
   )
+  refreshProgress()
 }
 
 function setPanelTab(tab: 'spots' | 'landmarks') {
@@ -408,6 +467,7 @@ function markChecked(spot: SpotConfig) {
     document.querySelectorAll<HTMLElement>('#spot-ul li').forEach((li) => {
       if (li.dataset.spotId === spot.id) li.classList.add('checked')
     })
+    refreshProgress()
   }
 }
 
@@ -436,6 +496,7 @@ function exitSubMap() {
   if (!subSpot || !player) return
   world?.hideSubMap()
   audio.resumeBgm()
+  audio.stopNarration()
   player?.setInputEnabled(true)
   // 把玩家放到点位外侧，避免返回瞬间又落进触发半径
   const [x, z] = subSpot.position
@@ -642,6 +703,7 @@ function exportCheckins() {
     version: '1.1.0',
     exportedAt: new Date().toISOString(),
     checked: [...checked],
+    visited: [...visited],
   }
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
@@ -654,19 +716,166 @@ function exportCheckins() {
   URL.revokeObjectURL(url)
 }
 
+/** 圆角矩形路径（兼容不原生支持 roundRect 的浏览器） */
+function roundRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+) {
+  ctx.beginPath()
+  ctx.moveTo(x + r, y)
+  ctx.arcTo(x + w, y, x + w, y + h, r)
+  ctx.arcTo(x + w, y + h, x, y + h, r)
+  ctx.arcTo(x, y + h, x, y, r)
+  ctx.arcTo(x, y, x + w, y, r)
+  ctx.closePath()
+}
+
+/** 本地生成足迹纪念卡 PNG：纯前端 Canvas 绘图，不联网、不托管图片 */
+function exportMemoryCard() {
+  const W = 750
+  const H = 1000
+  const cv = document.createElement('canvas')
+  cv.width = W
+  cv.height = H
+  const ctx = cv.getContext('2d')
+  if (!ctx) return
+
+  const sp = spotProgress()
+  const lp = landmarkProgress()
+  const spotNames = SPOTS.filter((s) => checked.has(s.id)).map((s) => s.name)
+  const landmarkNames = LANDMARKS.filter((l) => visited.has(l.id)).map((l) => l.name)
+
+  // 背景渐变
+  const bg = ctx.createLinearGradient(0, 0, 0, H)
+  bg.addColorStop(0, '#1b2f4a')
+  bg.addColorStop(1, '#0e1726')
+  ctx.fillStyle = bg
+  ctx.fillRect(0, 0, W, H)
+
+  const pad = 56
+  const now = new Date()
+  const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+    now.getDate(),
+  ).padStart(2, '0')}`
+
+  // 标题与日期
+  ctx.textAlign = 'center'
+  ctx.fillStyle = '#e8eef7'
+  ctx.font = 'bold 46px "Microsoft YaHei", sans-serif'
+  ctx.fillText('云游焦作', W / 2, 128)
+  ctx.fillStyle = '#7fd4ff'
+  ctx.font = '24px "Microsoft YaHei", sans-serif'
+  ctx.fillText('足迹纪念卡', W / 2, 170)
+  ctx.fillStyle = '#9fb0c5'
+  ctx.font = '18px "Microsoft YaHei", sans-serif'
+  ctx.fillText(dateStr, W / 2, 208)
+
+  // 完成度进度条
+  const barX = pad
+  const barW = W - pad * 2
+  const drawBar = (y: number, label: string, done: number, total: number, pct: number, color: string) => {
+    ctx.textAlign = 'left'
+    ctx.fillStyle = '#cdd9e8'
+    ctx.font = '20px "Microsoft YaHei", sans-serif'
+    ctx.fillText(label, barX, y)
+    ctx.textAlign = 'right'
+    ctx.fillStyle = '#9fb0c5'
+    ctx.font = '18px "Microsoft YaHei", sans-serif'
+    ctx.fillText(`${done}/${total} · ${pct}%`, barX + barW, y)
+    const by = y + 14
+    ctx.fillStyle = '#1c2c42'
+    roundRectPath(ctx, barX, by, barW, 14, 7)
+    ctx.fill()
+    if (pct > 0) {
+      ctx.fillStyle = color
+      roundRectPath(ctx, barX, by, Math.max(14, (barW * pct) / 100), 14, 7)
+      ctx.fill()
+    }
+  }
+  drawBar(268, '景点打卡', sp.done, sp.total, sp.pct, '#52d98a')
+  drawBar(340, '地标浏览', lp.done, lp.total, lp.pct, '#4ea1ff')
+
+  // 足迹列表
+  let y = 420
+  const drawList = (title: string, names: string[], color: string) => {
+    ctx.textAlign = 'left'
+    ctx.fillStyle = color
+    ctx.font = 'bold 22px "Microsoft YaHei", sans-serif'
+    ctx.fillText(title, pad, y)
+    y += 34
+    if (names.length === 0) {
+      ctx.fillStyle = '#7d8ea3'
+      ctx.font = '18px "Microsoft YaHei", sans-serif'
+      ctx.fillText('暂无记录，先去逛逛吧', pad, y)
+      y += 34
+      return
+    }
+    const shown = names.slice(0, 8)
+    ctx.fillStyle = '#dbe6f2'
+    ctx.font = '19px "Microsoft YaHei", sans-serif'
+    shown.forEach((n) => {
+      ctx.fillText(`· ${n}`, pad, y)
+      y += 30
+    })
+    if (names.length > shown.length) {
+      ctx.fillStyle = '#7d8ea3'
+      ctx.font = '17px "Microsoft YaHei", sans-serif'
+      ctx.fillText(`……等 ${names.length} 处`, pad, y)
+      y += 30
+    }
+    y += 16
+  }
+  drawList('已打卡景点', spotNames, '#52d98a')
+  drawList('已浏览地标', landmarkNames, '#4ea1ff')
+
+  // 底部署名
+  ctx.textAlign = 'center'
+  ctx.fillStyle = '#6b7d93'
+  ctx.font = '16px "Microsoft YaHei", sans-serif'
+  ctx.fillText('本地生成 · 云游焦作', W / 2, H - 56)
+
+  cv.toBlob((blob) => {
+    if (!blob) return
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `yunyou-jiaozuo-card-${dateStr}.png`
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    URL.revokeObjectURL(url)
+  }, 'image/png')
+}
+
 function importCheckins(file: File) {
   const reader = new FileReader()
   reader.onload = () => {
     try {
-      const data = JSON.parse(String(reader.result)) as { checked?: unknown } | unknown[]
+      const data = JSON.parse(String(reader.result)) as
+        | { checked?: unknown; visited?: unknown }
+        | unknown[]
       const list: unknown = Array.isArray(data) ? data : (data as { checked?: unknown }).checked
       if (!Array.isArray(list)) throw new Error('格式不符')
-      const knownIds = new Set([...SPOTS.map((s) => s.id), ...LANDMARKS.map((l) => l.id)])
+      const spotIds = new Set(SPOTS.map((s) => s.id))
+      const landmarkIds = new Set(LANDMARKS.map((l) => l.id))
+      const knownIds = new Set([...spotIds, ...landmarkIds])
       const ids = list.filter((x): x is string => typeof x === 'string' && knownIds.has(x))
       checked = new Set(ids)
       saveChecked(checked)
+      // 旧版导出无 visited 字段：缺省时地标浏览集合清空，不报错
+      const vlist: unknown = Array.isArray(data) ? [] : (data as { visited?: unknown }).visited
+      const vids = (Array.isArray(vlist) ? vlist : []).filter(
+        (x): x is string => typeof x === 'string' && landmarkIds.has(x),
+      )
+      visited = new Set(vids)
+      saveVisited(visited)
       renderSpotList()
-      window.alert(`已导入 ${ids.length} 个打卡记录`)
+      renderLandmarkList()
+      window.alert(`已导入 ${ids.length} 个打卡、${vids.length} 个地标浏览记录`)
     } catch {
       window.alert('导入失败：文件不是有效的打卡记录 JSON')
     }
@@ -675,6 +884,7 @@ function importCheckins(file: File) {
 }
 
 $('btn-export-check').addEventListener('click', exportCheckins)
+$('btn-export-card').addEventListener('click', exportMemoryCard)
 const checkFileInput = $<HTMLInputElement>('check-file-input')
 $('btn-import-check').addEventListener('click', () => checkFileInput.click())
 checkFileInput.addEventListener('change', () => {
@@ -691,6 +901,7 @@ $('btn-back').addEventListener('click', () => {
   // 若处于子地图，先释放瓦片渲染器并恢复主场景可见性，避免瓦片 GPU 资源泄漏
   if (subSpot) world?.hideSubMap()
   audio.resumeBgm()
+  audio.stopNarration()
   subSpot = null
   enteredId = null
   $('submap').classList.add('hidden')
