@@ -98,6 +98,9 @@ export class Player {
   private joy = new THREE.Vector2(0, 0)
   private joyId: number | null = null
   private lookId: number | null = null
+  /** 双指捏合：第二指 id 与上一次两指间距 */
+  private pinchId: number | null = null
+  private pinchDist = 0
   private joyCenter = { x: 0, y: 0 }
   private joyKnob?: HTMLElement
   /** 是否触屏设备：触屏时常驻显示固定底盘摇杆 */
@@ -355,11 +358,32 @@ export class Player {
         this.lastY = t.clientY
       }
     }
+    // 双指捏合：环视指之外的第二指作为捏合指，记录初始两指间距
+    if (this.lookId !== null && this.pinchId === null) {
+      const other = Array.from(e.touches).find((t) => t.identifier !== this.lookId)
+      if (other) {
+        this.pinchId = other.identifier
+        this.pinchDist = this.touchPairDistance(this.lookId, this.pinchId, e.touches)
+      }
+    }
   }
 
   private onTouchMove = (e: TouchEvent) => {
     if (this.isUiTouch(e.target)) return
     e.preventDefault()
+    // 双指捏合优先：两指都在时按间距差调节观察距离，不再环视
+    if (this.pinchId !== null && this.view !== 'first') {
+      const dist = this.touchPairDistance(this.lookId, this.pinchId, e.touches)
+      if (this.pinchDist > 1e-3 && dist > 1e-3) {
+        this.camDistance = THREE.MathUtils.clamp(
+          this.camDistance + (dist - this.pinchDist) * 0.03,
+          MIN_DISTANCE,
+          MAX_DISTANCE,
+        )
+      }
+      this.pinchDist = dist
+      return
+    }
     for (const t of Array.from(e.changedTouches)) {
       if (t.identifier === this.joyId) {
         const dx = t.clientX - this.joyCenter.x
@@ -389,8 +413,20 @@ export class Player {
         this.updateKnob()
       } else if (t.identifier === this.lookId) {
         this.lookId = null
+      } else if (t.identifier === this.pinchId) {
+        this.pinchId = null
+        this.pinchDist = 0
       }
     }
+  }
+
+  /** 取两个触点的平面间距；任一缺失返回 0 */
+  private touchPairDistance(a: number | null, b: number | null, touches: TouchList): number {
+    if (a === null || b === null) return 0
+    const ta = Array.from(touches).find((t) => t.identifier === a)
+    const tb = Array.from(touches).find((t) => t.identifier === b)
+    if (!ta || !tb) return 0
+    return Math.hypot(ta.clientX - tb.clientX, ta.clientY - tb.clientY)
   }
 
   /** 滚轮：后背第三人称拉近/推远观察距离 */

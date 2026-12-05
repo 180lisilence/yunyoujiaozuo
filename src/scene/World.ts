@@ -286,6 +286,10 @@ export class World {
       seed = (seed * 9301 + 49297) % 233280
       return seed / 233280
     }
+
+    // 先按既有避让规则收集候选建筑位，记录材质下标；再按材质分组用 InstancedMesh 绘制，
+    // 把 88 个独立 Mesh 的 draw call 收敛到 6 组以内。
+    const candidates: { x: number; z: number; h: number; w: number; d: number; matIdx: number; y: number }[] = []
     for (let i = 0; i < 88; i++) {
       const x = (rand() - 0.5) * 180
       const z = (rand() - 0.5) * 180
@@ -303,17 +307,39 @@ export class World {
         (b) => Math.abs(x - b.x) < b.halfW + halfW + gap && Math.abs(z - b.z) < b.halfD + halfD + gap,
       )
       if (clash) continue
-      const mat = mats[Math.floor(rand() * mats.length)]
-      const baseY = heightAt(x, z)
-      const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat)
-      box.position.set(x, baseY + h / 2, z)
-      box.castShadow = true
-      box.receiveShadow = true
-      this.scene.add(box)
-      this.buildings.push({ x, z, halfW, halfD })
-      this.obstacles.push({ x, z, radius: Math.max(w, d) / 2 + 0.4, halfW, halfD })
-      this.occluders.push(box)
+      candidates.push({
+        x, z, h, w, d,
+        matIdx: Math.floor(rand() * mats.length),
+        y: heightAt(x, z),
+      })
     }
+
+    const m = new THREE.Matrix4()
+    const q = new THREE.Quaternion()
+    const v = new THREE.Vector3()
+    const sc = new THREE.Vector3()
+    const boxGeo = new THREE.BoxGeometry(1, 1, 1)
+
+    // 逐材质分组落实例；碰撞/遮挡/避让口径与原独立 Mesh 一致
+    mats.forEach((mat, matIdx) => {
+      const group = candidates.filter((b) => b.matIdx === matIdx)
+      if (group.length === 0) return
+      const inst = new THREE.InstancedMesh(boxGeo, mat, group.length)
+      group.forEach((b, i) => {
+        v.set(b.x, b.y + b.h / 2, b.z)
+        sc.set(b.w, b.h, b.d)
+        m.compose(v, q, sc)
+        inst.setMatrixAt(i, m)
+        this.buildings.push({ x: b.x, z: b.z, halfW: b.w / 2, halfD: b.d / 2 })
+        this.obstacles.push({ x: b.x, z: b.z, radius: Math.max(b.w, b.d) / 2 + 0.4, halfW: b.w / 2, halfD: b.d / 2 })
+      })
+      inst.castShadow = this.profile.shadows
+      inst.receiveShadow = true
+      inst.instanceMatrix.needsUpdate = true
+      this.scene.add(inst)
+      // 实例网格参与相机遮挡射线检测
+      this.occluders.push(inst as unknown as THREE.Mesh)
+    })
   }
 
   private buildTrees() {

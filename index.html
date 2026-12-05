@@ -112,6 +112,8 @@
       #info-panel p { font-size: 13px; line-height: 1.7; opacity: .8; }
       #info-panel .close { position: absolute; top: 10px; right: 12px; cursor: pointer; opacity: .7; }
       #hint { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); font-size: 12px; opacity: .55; }
+      #narration-caption { position: absolute; bottom: 46px; left: 50%; transform: translateX(-50%); max-width: min(720px, 86%); background: rgba(12, 20, 33, .82); color: #e8eef7; border-radius: 12px; padding: 10px 16px; font-size: 15px; line-height: 1.6; text-align: center; pointer-events: none; z-index: 12; }
+      #narration-caption.hidden { display: none; }
 
       /* 景点子地图覆盖层：3D 场景可见，信息卡改为右侧浮层 */
       #submap { position: absolute; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: flex-end; background: none; pointer-events: none; padding: 16px; }
@@ -122,6 +124,18 @@
       .submap-card .submap-hint { font-size: 12px; opacity: .55; margin-bottom: 6px; }
       .submap-card .submap-credit { font-size: 10px; opacity: .38; margin-bottom: 10px; letter-spacing: .2px; }
       .submap-card .close { position: absolute; top: 10px; right: 12px; cursor: pointer; opacity: .7; z-index: 2; background: rgba(0,0,0,.35); width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+      #quiz-panel { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(6, 12, 20, .55); z-index: 14; }
+      .quiz-card { width: 320px; max-width: 86vw; max-height: calc(100% - 24px); overflow-y: auto; background: rgba(18, 30, 46, .95); border-radius: 16px; padding: 18px; position: relative; pointer-events: auto; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+      .quiz-card h2 { margin-bottom: 6px; font-size: 20px; }
+      .quiz-progress { font-size: 13px; opacity: .7; margin-bottom: 12px; }
+      .quiz-q { font-size: 15px; line-height: 1.6; margin-bottom: 12px; }
+      .quiz-opts { display: flex; flex-direction: column; gap: 8px; }
+      .quiz-opts button { text-align: left; background: #1c2c42; border: none; border-radius: 10px; padding: 10px 12px; color: #e8eef7; font-size: 14px; cursor: pointer; }
+      .quiz-opts button.correct { border-left: 3px solid #52d98a; }
+      .quiz-opts button.wrong { border-left: 3px solid #ff6b5a; opacity: .7; }
+      .quiz-note { margin-top: 12px; font-size: 13px; line-height: 1.6; opacity: .85; }
+      .quiz-result { text-align: center; padding: 16px 0; }
+      .quiz-result .big { font-size: 22px; margin-bottom: 8px; }
       @media (max-width: 900px) {
         #submap { align-items: flex-end; justify-content: center; padding: 8px; }
         .submap-card { width: 100%; max-width: none; max-height: 46%; padding: 12px 14px; border-radius: 14px; }
@@ -193,6 +207,7 @@
           display: flex; flex-direction: column;
           overscroll-behavior: contain;
         }
+        .quiz-card { width: 100%; max-width: none; padding: 14px; }
         #spot-list h4 { flex: 0 0 auto; font-size: 13px; margin-bottom: 6px; letter-spacing: 1px; }
         #spot-list ul {
           flex: 1 1 auto; overflow-y: auto; -webkit-overflow-scrolling: touch;
@@ -358,6 +373,7 @@
             <button id="btn-mute">静音</button>
             <button id="btn-time">正午</button>
             <button id="btn-weather">晴天</button>
+            <button id="btn-quiz">知识问答</button>
             <button id="btn-export-check">导出打卡</button>
             <button id="btn-export-card">生成纪念卡</button>
             <button id="btn-import-check">导入打卡</button>
@@ -372,6 +388,7 @@
           <div id="spot-pane">
             <h4>景点 / 沙盘</h4>
             <div id="spot-progress" class="progress-line"></div>
+            <div id="rank-line" class="progress-line"></div>
             <ul id="spot-ul"></ul>
           </div>
           <div id="landmark-pane" class="hidden">
@@ -394,6 +411,7 @@
           <p id="info-desc"></p>
           <button id="info-action" class="hidden">进入实景子地图</button>
         </div>
+        <div id="narration-caption" class="hidden"></div>
         <div id="crosshair"></div>
         <div id="joystick"><div id="joy-knob"></div></div>
         <button id="btn-jump" aria-label="跳跃">跳</button>
@@ -410,6 +428,15 @@
           <p class="submap-hint">左右拖动画面可旋转查看 3D 景点</p>
           <p class="submap-credit">本地程序化占位模型 · 实景倾斜摄影数据待授权接入</p>
           <button id="submap-back" class="btn">返回主地图</button>
+        </div>
+      </div>
+      <!-- 本地知识问答覆盖层 -->
+      <div id="quiz-panel" class="hidden">
+        <div class="quiz-card">
+          <span class="close" id="quiz-close">✕</span>
+          <h2>知识问答</h2>
+          <p id="quiz-progress" class="quiz-progress"></p>
+          <div id="quiz-body"></div>
         </div>
       </div>
       <!-- 打卡记录导入：隐藏文件选择框 -->

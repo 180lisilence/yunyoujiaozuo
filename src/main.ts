@@ -5,6 +5,7 @@ import { Player } from './character/Player'
 import { CHARACTERS, type CharacterConfig } from './config/characters'
 import { SPOTS, type SpotConfig } from './data/spots'
 import { LANDMARKS, type LandmarkConfig } from './data/landmarks'
+import { QUIZ } from './data/quiz'
 import { DEBUG } from './util/debug'
 import { audio } from './audio/audioManager'
 import { assetUrl } from './config/assets'
@@ -14,6 +15,8 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) =>
 
 const CHECK_KEY = 'yyjz-checked-spots'
 const VISIT_KEY = 'yyjz-visited-landmarks'
+/** 足迹时间线：id -> 首次记录时间戳（纯本地，旧版无此键自动空表） */
+const TRAIL_KEY = 'yyjz-trail-timestamps'
 
 let world: World | null = null
 let player: Player | null = null
@@ -81,6 +84,160 @@ function saveVisited(set: Set<string>) {
 }
 let visited = loadVisited()
 
+/** 足迹时间线：id -> 首次打卡/浏览时间戳（ms），向后兼容旧版无记录 */
+function loadTrail(): Record<string, number> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(TRAIL_KEY) || '{}')
+    return typeof raw === 'object' && raw !== null ? raw : {}
+  } catch {
+    return {}
+  }
+}
+function saveTrail(map: Record<string, number>) {
+  try {
+    localStorage.setItem(TRAIL_KEY, JSON.stringify(map))
+  } catch {
+    // 隐私模式 / 配额满：本次会话内保留，不落盘
+  }
+}
+let trail = loadTrail()
+
+/** 记录一条足迹（已存在则不覆盖首次时间） */
+function recordTrail(id: string) {
+  if (!trail[id]) {
+    trail[id] = Date.now()
+    saveTrail(trail)
+  }
+}
+
+/* ---------- 本地知识问答：进度存 localStorage，纯前端不联网 ---------- */
+const QUIZ_KEY = 'yyjz-quiz-correct'
+function loadQuizCorrect(): Set<string> {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(QUIZ_KEY) || '[]'))
+  } catch {
+    return new Set()
+  }
+}
+function saveQuizCorrect(set: Set<string>) {
+  try {
+    localStorage.setItem(QUIZ_KEY, JSON.stringify([...set]))
+  } catch {
+    // 隐私模式 / 配额满：本次会话内保留
+  }
+}
+let quizCorrect = loadQuizCorrect()
+let quizIdx = 0
+let quizAnswered = false
+
+function renderQuiz() {
+  const body = $('quiz-body')
+  const prog = $('quiz-progress')
+  if (!body || !prog) return
+  prog.textContent = `第 ${Math.min(quizIdx + 1, QUIZ.length)} / ${QUIZ.length} 题 · 已答对 ${quizCorrect.size}`
+  const q = QUIZ[quizIdx]
+  quizAnswered = false
+  body.innerHTML = ''
+  const qEl = document.createElement('div')
+  qEl.className = 'quiz-q'
+  qEl.textContent = q.q
+  body.appendChild(qEl)
+  const opts = document.createElement('div')
+  opts.className = 'quiz-opts'
+  q.options.forEach((text, i) => {
+    const btn = document.createElement('button')
+    btn.textContent = text
+    btn.addEventListener('click', () => answerQuiz(i, opts))
+    opts.appendChild(btn)
+  })
+  body.appendChild(opts)
+}
+
+function answerQuiz(choice: number, opts: HTMLElement) {
+  if (quizAnswered) return
+  quizAnswered = true
+  const q = QUIZ[quizIdx]
+  const buttons = Array.from(opts.querySelectorAll('button'))
+  buttons.forEach((b, i) => {
+    b.disabled = true
+    if (i === q.answer) b.classList.add('correct')
+    else if (i === choice) b.classList.add('wrong')
+  })
+  if (choice === q.answer) {
+    if (!quizCorrect.has(q.id)) {
+      quizCorrect.add(q.id)
+      saveQuizCorrect(quizCorrect)
+    }
+  }
+  const note = document.createElement('div')
+  note.className = 'quiz-note'
+  note.textContent = (choice === q.answer ? '✅ 答对了。' : '💡 ') + q.note
+  $('quiz-body')?.appendChild(note)
+  // 下一题 / 结果
+  const next = document.createElement('button')
+  next.style.cssText = 'margin-top:12px;width:100%;background:#2b4a70;color:#e8eef7;border:none;border-radius:10px;padding:10px;cursor:pointer;'
+  next.textContent = quizIdx + 1 < QUIZ.length ? '下一题' : '查看结果'
+  next.addEventListener('click', () => {
+    if (quizIdx + 1 < QUIZ.length) {
+      quizIdx += 1
+      renderQuiz()
+    } else {
+      renderQuizResult()
+    }
+  })
+  $('quiz-body')?.appendChild(next)
+}
+
+function renderQuizResult() {
+  const body = $('quiz-body')
+  const prog = $('quiz-progress')
+  if (!body || !prog) return
+  prog.textContent = `共 ${QUIZ.length} 题 · 答对 ${quizCorrect.size}`
+  body.innerHTML = ''
+  const box = document.createElement('div')
+  box.className = 'quiz-result'
+  const big = document.createElement('div')
+  big.className = 'big'
+  big.textContent = quizCorrect.size === QUIZ.length ? '🏆 全部答对，走遍全域！' : `答对 ${quizCorrect.size} / ${QUIZ.length}`
+  const tip = document.createElement('p')
+  tip.style.cssText = 'opacity:.75;font-size:13px;'
+  tip.textContent = quizCorrect.size === QUIZ.length ? '知识问答已通关。' : '答错的题目可重新挑战，解析已附在题后。'
+  const again = document.createElement('button')
+  again.style.cssText = 'margin-top:12px;background:#2b4a70;color:#e8eef7;border:none;border-radius:10px;padding:10px 18px;cursor:pointer;'
+  again.textContent = '再答一轮'
+  again.addEventListener('click', () => {
+    quizIdx = 0
+    renderQuiz()
+  })
+  box.appendChild(big)
+  box.appendChild(tip)
+  box.appendChild(again)
+  body.appendChild(box)
+}
+
+function openQuiz() {
+  quizIdx = 0
+  renderQuiz()
+  $('quiz-panel')?.classList.remove('hidden')
+}
+function closeQuiz() {
+  $('quiz-panel')?.classList.add('hidden')
+}
+
+/** 称号与奖章：按景点 + 地标综合完成度分档 */
+function rankTitle() {
+  const sp = spotProgress()
+  const lp = landmarkProgress()
+  const total = sp.total + lp.total
+  const done = sp.done + lp.done
+  const pct = total ? Math.round((done / total) * 100) : 0
+  if (pct >= 100) return { title: '走遍全域', badge: '🏆', pct }
+  if (pct >= 70) return { title: '深度漫游者', badge: '🥇', pct }
+  if (pct >= 40) return { title: '城市探索家', badge: '🥈', pct }
+  if (pct >= 15) return { title: '初来乍到', badge: '🥉', pct }
+  return { title: '启程旅人', badge: '🌱', pct }
+}
+
 /** 可打卡景点全集（完成度统计口径） */
 const CHECKABLE_SPOTS = SPOTS.filter((s) => s.checkable)
 
@@ -96,7 +253,7 @@ function landmarkProgress() {
   return { done, total, pct: total ? Math.round((done / total) * 100) : 0 }
 }
 
-/** 刷新景点完成度行与地标浏览计数（页签角标） */
+/** 刷新景点完成度行、称号奖章与地标浏览计数（页签角标） */
 function refreshProgress() {
   const sp = spotProgress()
   const spotBar = $('spot-progress')
@@ -104,7 +261,23 @@ function refreshProgress() {
   const lp = landmarkProgress()
   const count = $('landmark-count')
   if (count) count.textContent = `${lp.done}/${lp.total}`
+  const rank = rankTitle()
+  const rankLine = $('rank-line')
+  if (rankLine) rankLine.textContent = `${rank.badge} ${rank.title} · 综合 ${rank.pct}%`
 }
+
+/* ---------- 讲解字幕条：素材就位后与音频 ended/停止联动 ---------- */
+function showCaption(text: string) {
+  const bar = $('narration-caption')
+  if (!bar) return
+  bar.textContent = text
+  bar.classList.remove('hidden')
+}
+function hideCaption() {
+  const bar = $('narration-caption')
+  if (bar) bar.classList.add('hidden')
+}
+audio.onNarrationEnd(hideCaption)
 
 /* ---------- 竖屏横屏引导：仅触屏竖屏时显示遮罩 ---------- */
 function detectTouchDevice() {
@@ -309,6 +482,7 @@ function showInfo(spot: SpotConfig) {
   $('info-title').textContent = spot.name
   $('info-meta').textContent = `${spot.category} · ${spot.type === 'sandtable' ? '城市沙盘' : '已接入实景子地图'}`
   $('info-desc').textContent = spot.desc
+  showCaption(spot.desc)
   audio.playNarration(spot.id)
   const img = $<HTMLImageElement>('info-img')
   if (spot.image) {
@@ -326,6 +500,7 @@ function showInfo(spot: SpotConfig) {
   document.body.classList.add('info-open')
   if (spot.checkable && !checked.has(spot.id)) {
     checked.add(spot.id)
+    recordTrail(spot.id)
     saveChecked(checked)
     document.querySelectorAll<HTMLElement>('#spot-ul li').forEach((li) => {
       if (li.dataset.spotId === spot.id) li.classList.add('checked')
@@ -387,6 +562,7 @@ function showLandmarkInfo(landmark: LandmarkConfig) {
   // 记入本地地标浏览图鉴（不联网、不设账号）
   if (!visited.has(landmark.id)) {
     visited.add(landmark.id)
+    recordTrail(landmark.id)
     saveVisited(visited)
     document.querySelectorAll<HTMLElement>('#landmark-ul li').forEach((li) => {
       if (li.dataset.landmarkId === landmark.id) li.classList.add('visited')
@@ -463,6 +639,7 @@ $('info-action').addEventListener('click', () => {
 function markChecked(spot: SpotConfig) {
   if (spot.checkable && !checked.has(spot.id)) {
     checked.add(spot.id)
+    recordTrail(spot.id)
     saveChecked(checked)
     document.querySelectorAll<HTMLElement>('#spot-ul li').forEach((li) => {
       if (li.dataset.spotId === spot.id) li.classList.add('checked')
@@ -478,6 +655,7 @@ function enterSubMap(spot: SpotConfig, displayName = spot.name) {
   world?.showSubMap(spot)
   player?.setInputEnabled(false)
   audio.pauseBgm()
+  showCaption(spot.desc)
   audio.playNarration(spot.id)
   $('submap-title').textContent = displayName
   $('submap-desc').textContent = spot.desc
@@ -704,6 +882,8 @@ function exportCheckins() {
     exportedAt: new Date().toISOString(),
     checked: [...checked],
     visited: [...visited],
+    trail,
+    quiz: [...quizCorrect],
   }
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
@@ -734,6 +914,17 @@ function roundRectPath(
   ctx.closePath()
 }
 
+/** 按首次记录时间升序返回已打卡/浏览足迹（id, 名称, 时间戳） */
+function trailEntries(): { id: string; name: string; at: number }[] {
+  const names = new Map<string, string>()
+  SPOTS.forEach((s) => names.set(s.id, s.name))
+  LANDMARKS.forEach((l) => names.set(l.id, l.name))
+  return [...checked, ...visited]
+    .filter((id) => trail[id] && names.has(id))
+    .map((id) => ({ id, name: names.get(id)!, at: trail[id] }))
+    .sort((a, b) => a.at - b.at)
+}
+
 /** 本地生成足迹纪念卡 PNG：纯前端 Canvas 绘图，不联网、不托管图片 */
 function exportMemoryCard() {
   const W = 750
@@ -746,8 +937,8 @@ function exportMemoryCard() {
 
   const sp = spotProgress()
   const lp = landmarkProgress()
-  const spotNames = SPOTS.filter((s) => checked.has(s.id)).map((s) => s.name)
-  const landmarkNames = LANDMARKS.filter((l) => visited.has(l.id)).map((l) => l.name)
+  const rank = rankTitle()
+  const trail = trailEntries()
 
   // 背景渐变
   const bg = ctx.createLinearGradient(0, 0, 0, H)
@@ -770,9 +961,12 @@ function exportMemoryCard() {
   ctx.fillStyle = '#7fd4ff'
   ctx.font = '24px "Microsoft YaHei", sans-serif'
   ctx.fillText('足迹纪念卡', W / 2, 170)
+  ctx.fillStyle = '#ffd166'
+  ctx.font = '18px "Microsoft YaHei", sans-serif'
+  ctx.fillText(`${rank.badge} ${rank.title}`, W / 2, 200)
   ctx.fillStyle = '#9fb0c5'
   ctx.font = '18px "Microsoft YaHei", sans-serif'
-  ctx.fillText(dateStr, W / 2, 208)
+  ctx.fillText(dateStr, W / 2, 226)
 
   // 完成度进度条
   const barX = pad
@@ -799,38 +993,39 @@ function exportMemoryCard() {
   drawBar(268, '景点打卡', sp.done, sp.total, sp.pct, '#52d98a')
   drawBar(340, '地标浏览', lp.done, lp.total, lp.pct, '#4ea1ff')
 
-  // 足迹列表
-  let y = 420
-  const drawList = (title: string, names: string[], color: string) => {
-    ctx.textAlign = 'left'
-    ctx.fillStyle = color
-    ctx.font = 'bold 22px "Microsoft YaHei", sans-serif'
-    ctx.fillText(title, pad, y)
-    y += 34
-    if (names.length === 0) {
-      ctx.fillStyle = '#7d8ea3'
-      ctx.font = '18px "Microsoft YaHei", sans-serif'
-      ctx.fillText('暂无记录，先去逛逛吧', pad, y)
-      y += 34
-      return
-    }
-    const shown = names.slice(0, 8)
+  // 足迹时间线（按首次记录时间升序）
+  let y = 356
+  ctx.textAlign = 'left'
+  ctx.fillStyle = '#e8eef7'
+  ctx.font = 'bold 22px "Microsoft YaHei", sans-serif'
+  ctx.fillText('游览足迹', pad, y)
+  y += 34
+  if (trail.length === 0) {
+    ctx.fillStyle = '#7d8ea3'
+    ctx.font = '18px "Microsoft YaHei", sans-serif'
+    ctx.fillText('暂无记录，先去逛逛吧', pad, y)
+  } else {
+    const shown = trail.slice(0, 10)
     ctx.fillStyle = '#dbe6f2'
-    ctx.font = '19px "Microsoft YaHei", sans-serif'
-    shown.forEach((n) => {
-      ctx.fillText(`· ${n}`, pad, y)
+    ctx.font = '18px "Microsoft YaHei", sans-serif'
+    shown.forEach((t) => {
+      const d = new Date(t.at)
+      const ds = `${d.getMonth() + 1}/${d.getDate()}`
+      ctx.fillStyle = '#7d8ea3'
+      ctx.font = '15px "Microsoft YaHei", sans-serif'
+      ctx.fillText(ds, pad, y)
+      ctx.fillStyle = '#dbe6f2'
+      ctx.font = '18px "Microsoft YaHei", sans-serif'
+      ctx.fillText(t.name, pad + 56, y)
       y += 30
     })
-    if (names.length > shown.length) {
+    if (trail.length > shown.length) {
       ctx.fillStyle = '#7d8ea3'
       ctx.font = '17px "Microsoft YaHei", sans-serif'
-      ctx.fillText(`……等 ${names.length} 处`, pad, y)
+      ctx.fillText(`……等 ${trail.length} 处`, pad, y)
       y += 30
     }
-    y += 16
   }
-  drawList('已打卡景点', spotNames, '#52d98a')
-  drawList('已浏览地标', landmarkNames, '#4ea1ff')
 
   // 底部署名
   ctx.textAlign = 'center'
@@ -873,6 +1068,23 @@ function importCheckins(file: File) {
       )
       visited = new Set(vids)
       saveVisited(visited)
+      // 旧记录无时间线：为缺失的 id 补导入时刻，保留已有首次时间不覆盖
+      const now = Date.now()
+      const importedTrail = (data as { trail?: Record<string, number> }).trail
+      if (importedTrail && typeof importedTrail === 'object') {
+        for (const [id, at] of Object.entries(importedTrail)) {
+          if (knownIds.has(id) && typeof at === 'number' && !trail[id]) trail[id] = at
+        }
+      }
+      for (const id of ids) if (!trail[id]) trail[id] = now
+      for (const id of vids) if (!trail[id]) trail[id] = now
+      saveTrail(trail)
+      const qlist = (data as { quiz?: unknown }).quiz
+      if (Array.isArray(qlist)) {
+        const qids = new Set(QUIZ.map((q) => q.id))
+        qlist.filter((x): x is string => typeof x === 'string' && qids.has(x)).forEach((x) => quizCorrect.add(x))
+        saveQuizCorrect(quizCorrect)
+      }
       renderSpotList()
       renderLandmarkList()
       window.alert(`已导入 ${ids.length} 个打卡、${vids.length} 个地标浏览记录`)
@@ -883,6 +1095,8 @@ function importCheckins(file: File) {
   reader.readAsText(file)
 }
 
+$('btn-quiz').addEventListener('click', openQuiz)
+$('quiz-close').addEventListener('click', closeQuiz)
 $('btn-export-check').addEventListener('click', exportCheckins)
 $('btn-export-card').addEventListener('click', exportMemoryCard)
 const checkFileInput = $<HTMLInputElement>('check-file-input')

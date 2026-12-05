@@ -26,6 +26,8 @@ class AudioManager {
   private bgmAudio: HTMLAudioElement | null = null
   /** 当前点位讲解音频；切换点位时停止上一段 */
   private narrationAudio: HTMLAudioElement | null = null
+  /** 讲解结束（自然播完 / 停止 / 失败）回调，供字幕条隐藏 */
+  private narrationEndHandlers: (() => void)[] = []
 
   private ensure(): AudioContext | null {
     if (typeof window === 'undefined') return null
@@ -94,6 +96,17 @@ class AudioManager {
     if (this.started) a.play().catch(() => this.startAmbient())
   }
 
+  /** 注册讲解结束回调（自然播完 / 停止 / 失败均触发一次） */
+  onNarrationEnd(handler: () => void) {
+    this.narrationEndHandlers.push(handler)
+  }
+
+  private fireNarrationEnd() {
+    const handlers = this.narrationEndHandlers
+    this.narrationEndHandlers = []
+    handlers.forEach((h) => h())
+  }
+
   /** 停止并释放当前点位讲解音频（退出子地图 / 返回选角 / 切换点位时调用） */
   stopNarration() {
     if (this.narrationAudio) {
@@ -102,6 +115,7 @@ class AudioManager {
       this.narrationAudio.load()
       this.narrationAudio = null
     }
+    this.fireNarrationEnd()
   }
 
   /** 点位真人讲解：按点位 id 加载；素材缺失/失败回退提示音 */
@@ -115,8 +129,14 @@ class AudioManager {
       this.playChime()
       // 失败段不再保留引用，避免无效 Audio 对象残留
       if (this.narrationAudio === a) this.narrationAudio = null
+      this.fireNarrationEnd()
+    }
+    const onEnd = () => {
+      if (this.narrationAudio === a) this.narrationAudio = null
+      this.fireNarrationEnd()
     }
     a.addEventListener('error', onFail, { once: true })
+    a.addEventListener('ended', onEnd, { once: true })
     a.play().catch(onFail)
     this.narrationAudio = a
   }
