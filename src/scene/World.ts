@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { TilesRenderer } from '3d-tiles-renderer/three'
 import { SPOTS, type SpotConfig } from '../data/spots'
 import { LANDMARKS, type LandmarkCategory, type LandmarkConfig } from '../data/landmarks'
-import { modelUrl, assetUrl } from '../config/assets'
+import { modelUrl, assetUrl, ASSET_DIRS } from '../config/assets'
 import { detectProfile, type TierProfile } from '../config/deviceTier'
 import { grassTexture, roadTexture, wallTexture, waterTexture } from '../textures/TextureFactory'
 import { heightAt } from './terrain'
@@ -558,7 +558,7 @@ export class World {
       return
     }
     this.landmarkLoader.load(
-      modelUrl(`/models/landmarks/${spot.id}.glb`),
+      modelUrl(`${ASSET_DIRS.landmarkModels}/${spot.id}.glb`),
       (gltf) => {
         const root = gltf.scene
         this.landmarkCache.set(spot.id, root)
@@ -1136,7 +1136,7 @@ export class World {
   /** 加载点位 3D Tiles；成功后隐藏程序化占位与展示牌，失败保留回退 */
   private mountTiles(spot: SpotConfig, group: THREE.Group) {
     try {
-      const tiles = new TilesRenderer(assetUrl(`/tiles/${spot.id}/tileset.json`))
+      const tiles = new TilesRenderer(assetUrl(`${ASSET_DIRS.tiles}/${spot.id}/tileset.json`))
       this.tilesRenderer = tiles
       // 外层 yaw 组负责交互旋转，避免与 TilesRenderer 自身矩阵更新冲突
       const yaw = new THREE.Group()

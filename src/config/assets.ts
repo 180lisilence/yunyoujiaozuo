@@ -5,6 +5,17 @@
  */
 export const ASSET_VERSION = 'r1-20261129e'
 
+/** public 资源目录前缀（相对仓库根，避免在各调用处重复书写路径片段） */
+export const ASSET_DIRS = {
+  models: '/models',
+  landmarkModels: '/models/landmarks',
+  tiles: '/tiles',
+  audio: '/audio',
+  narration: '/audio/narration',
+  spotImages: '/spot-images',
+  landmarkImages: '/landmark-images',
+} as const
+
 /** 拼接带 base 前缀的 public 资源地址（兼容 GitHub Pages 子路径部署） */
 export function assetUrl(path: string): string {
   const base = (import.meta.env.BASE_URL || '/').replace(/\/$/, '')

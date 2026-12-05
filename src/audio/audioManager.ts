@@ -6,13 +6,13 @@
  *   自动回退上行提示音（chime）。
  * - 静音开关；子地图进出暂停 / 恢复 BGM。
  *
- * 授权素材约定：
- *   BGM       -> /audio/bgm.wav（setBgmTrack('/audio/bgm.wav')）
- *   点位讲解  -> /audio/narration/{spotId}.wav
+ * 授权素材约定（目录前缀见 config/assets.ts 的 ASSET_DIRS）：
+ *   BGM       -> audio/bgm.wav（setBgmTrack 传入 assetUrl(ASSET_DIRS.audio + '/bgm.wav')）
+ *   点位讲解  -> audio/narration/{spotId}.wav
  * 素材就位前无需改动主流程，全部走程序化占位回退。
  */
 
-import { assetUrl } from '../config/assets'
+import { assetUrl, ASSET_DIRS } from '../config/assets'
 
 class AudioManager {
   private ctx: AudioContext | null = null
@@ -80,7 +80,7 @@ class AudioManager {
 
   /**
    * 挂载授权真人 BGM 轨道；传 null 或不传则回退程序化氛围音。
-   * 素材就位后在启动处调用：audio.setBgmTrack('/audio/bgm.wav')
+   * 素材就位后在启动处调用：audio.setBgmTrack(assetUrl(`${ASSET_DIRS.audio}/bgm.wav`))
    */
   setBgmTrack(url: string | null = null) {
     if (this.bgmAudio) {
@@ -121,7 +121,7 @@ class AudioManager {
   /** 点位真人讲解：按点位 id 加载；素材缺失/失败回退提示音 */
   playNarration(spotId: string) {
     this.stopNarration()
-    const url = assetUrl(`/audio/narration/${spotId}.wav`)
+    const url = assetUrl(`${ASSET_DIRS.narration}/${spotId}.wav`)
     const a = new Audio()
     a.src = url
     a.volume = 1

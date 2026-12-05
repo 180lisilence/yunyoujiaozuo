@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import type { CharacterConfig } from '../config/characters'
-import { modelUrl } from '../config/assets'
+import { modelUrl, ASSET_DIRS } from '../config/assets'
 import { debugLog } from '../util/debug'
 
 const MOVE_SPEED = 3.2
@@ -146,7 +146,7 @@ export class Player {
   private loadModel() {
     const loader = new GLTFLoader()
     loader.load(
-      modelUrl(`/models/${this.config.id}.glb`),
+      modelUrl(`${ASSET_DIRS.models}/${this.config.id}.glb`),
       (gltf) => {
         if (this.disposed) return
         const root = gltf.scene

@@ -8,15 +8,16 @@ import { LANDMARKS, type LandmarkConfig } from './data/landmarks'
 import { QUIZ } from './data/quiz'
 import { DEBUG } from './util/debug'
 import { audio } from './audio/audioManager'
-import { assetUrl } from './config/assets'
+import { assetUrl, ASSET_DIRS } from './config/assets'
+import { APP_ID, APP_VERSION, EXPORT_FILES, STORAGE_KEYS } from './config/app'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T
 
-const CHECK_KEY = 'yyjz-checked-spots'
-const VISIT_KEY = 'yyjz-visited-landmarks'
+const CHECK_KEY = STORAGE_KEYS.checkedSpots
+const VISIT_KEY = STORAGE_KEYS.visitedLandmarks
 /** 足迹时间线：id -> 首次记录时间戳（纯本地，旧版无此键自动空表） */
-const TRAIL_KEY = 'yyjz-trail-timestamps'
+const TRAIL_KEY = STORAGE_KEYS.trailTimestamps
 
 let world: World | null = null
 let player: Player | null = null
@@ -111,7 +112,7 @@ function recordTrail(id: string) {
 }
 
 /* ---------- 本地知识问答：进度存 localStorage，纯前端不联网 ---------- */
-const QUIZ_KEY = 'yyjz-quiz-correct'
+const QUIZ_KEY = STORAGE_KEYS.quizCorrect
 function loadQuizCorrect(): Set<string> {
   try {
     return new Set(JSON.parse(localStorage.getItem(QUIZ_KEY) || '[]'))
@@ -433,7 +434,7 @@ function enterGame() {
   setPanelTab(panelTab)
   bindCanvasPick()
   // 挂载静态 BGM 轨道；无授权素材时回退程序化氛围音
-  audio.setBgmTrack(assetUrl('/audio/bgm.wav'))
+  audio.setBgmTrack(assetUrl(`${ASSET_DIRS.audio}/bgm.wav`))
   // 首次用户交互（点击/按键）解锁 AudioContext 并启动 BGM
   const unlockAudio = () => audio.unlock()
   window.addEventListener('pointerdown', unlockAudio, { once: true })
@@ -877,8 +878,8 @@ window.addEventListener('keydown', (e) => {
 /* ---------- 打卡记录导出 / 导入（本地 JSON，不联网） ---------- */
 function exportCheckins() {
   const payload = {
-    app: 'yunyou-tianxia',
-    version: '1.1.0',
+    app: APP_ID,
+    version: APP_VERSION,
     exportedAt: new Date().toISOString(),
     checked: [...checked],
     visited: [...visited],
@@ -889,7 +890,7 @@ function exportCheckins() {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = 'yunyou-tianxia-checkin.json'
+  a.download = EXPORT_FILES.checkinJson
   document.body.appendChild(a)
   a.click()
   a.remove()
@@ -1038,7 +1039,7 @@ function exportMemoryCard() {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `yunyou-tianxia-card-${dateStr}.png`
+    a.download = `${EXPORT_FILES.cardPrefix}-${dateStr}.png`
     document.body.appendChild(a)
     a.click()
     a.remove()

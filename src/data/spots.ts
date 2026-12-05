@@ -1,5 +1,5 @@
 import type { LandmarkSubmapView } from './landmarks'
-import { assetUrl } from '../config/assets'
+import { assetUrl, ASSET_DIRS } from '../config/assets'
 
 export type SpotType = 'spot' | 'sandtable'
 
@@ -33,7 +33,7 @@ export const SPOTS: SpotConfig[] = [
     desc: '代表性 5A 景区，峡谷、瀑布与山体景观集中，是本版图的核心山水名片。',
     position: [-60, 50],
     checkable: true,
-    image: assetUrl('/spot-images/yuntaishan.jpg'),
+    image: assetUrl(`${ASSET_DIRS.spotImages}/yuntaishan.jpg`),
   },
   {
     id: 'qingtianhe',
@@ -43,7 +43,7 @@ export const SPOTS: SpotConfig[] = [
     desc: '河谷水面与沿岸山体，乘船游览可见两岸青山对峙、碧水蜿蜒。',
     position: [-40, -60],
     checkable: true,
-    image: assetUrl('/spot-images/qingtianhe.jpg'),
+    image: assetUrl(`${ASSET_DIRS.spotImages}/qingtianhe.jpg`),
   },
   {
     id: 'shennongshan',
@@ -53,7 +53,7 @@ export const SPOTS: SpotConfig[] = [
     desc: '山地与植被景观，主峰视野开阔，可远眺太行山脉起伏。',
     position: [-70, -10],
     checkable: true,
-    image: assetUrl('/spot-images/shennongshan.jpg'),
+    image: assetUrl(`${ASSET_DIRS.spotImages}/shennongshan.jpg`),
   },
   {
     id: 'longyuanhu',
@@ -63,7 +63,7 @@ export const SPOTS: SpotConfig[] = [
     desc: '城市中心湖面公园，环湖步道、绿化与夜景灯光，是市民休闲好去处。',
     position: [30, 55],
     checkable: true,
-    image: assetUrl('/spot-images/longyuanhu.jpg'),
+    image: assetUrl(`${ASSET_DIRS.spotImages}/longyuanhu.jpg`),
   },
   {
     id: 'dashahe',
@@ -73,7 +73,7 @@ export const SPOTS: SpotConfig[] = [
     desc: '沿河绿带与慢行系统，串联城市片区，适合步行与骑行游览。',
     position: [55, 20],
     checkable: true,
-    image: assetUrl('/spot-images/dashahe.jpg'),
+    image: assetUrl(`${ASSET_DIRS.spotImages}/dashahe.jpg`),
   },
   {
     id: 'fengshanzhen',
@@ -83,7 +83,7 @@ export const SPOTS: SpotConfig[] = [
     desc: '山体公园，可俯瞰城市背景，是城郊休闲登山点位。',
     position: [10, -55],
     checkable: true,
-    image: assetUrl('/spot-images/fengshanzhen.jpg'),
+    image: assetUrl(`${ASSET_DIRS.spotImages}/fengshanzhen.jpg`),
   },
   {
     id: 'filmcity',
@@ -93,7 +93,7 @@ export const SPOTS: SpotConfig[] = [
     desc: '仿古建筑群，呈现古都风貌，是影视拍摄与文化游览地标。',
     position: [-15, 35],
     checkable: true,
-    image: assetUrl('/spot-images/filmcity.jpg'),
+    image: assetUrl(`${ASSET_DIRS.spotImages}/filmcity.jpg`),
   },
   {
     id: 'jiaozuostation',
@@ -103,7 +103,7 @@ export const SPOTS: SpotConfig[] = [
     desc: '城市交通门户，站前广场与站房体块，作为漫游出生片区参照。',
     position: [0, -20],
     checkable: false,
-    image: assetUrl('/spot-images/jiaozuostation.jpg'),
+    image: assetUrl(`${ASSET_DIRS.spotImages}/jiaozuostation.jpg`),
   },
   {
     id: 'city-sandtable',
@@ -113,6 +113,8 @@ export const SPOTS: SpotConfig[] = [
     desc: '与景点同级的微缩城市全景模型，集中呈现本城主要片区、地标与水系的整体格局；沙盘内微缩地标可对应实景景点。',
     position: [60, -45],
     checkable: true,
-    image: assetUrl('/spot-images/city-sandtable.jpg'),
+    image: assetUrl(`${ASSET_DIRS.spotImages}/city-sandtable.jpg`),
   },
 ]
+
+

@@ -1,4 +1,4 @@
-import { assetUrl } from '../config/assets'
+import { assetUrl, ASSET_DIRS } from '../config/assets'
 
 export type LandmarkCategory = '山水景区' | '城市地标' | '人文古建' | '红色工业' | '文旅园区'
 
@@ -205,7 +205,7 @@ export const LANDMARKS: LandmarkConfig[] = [
     position: [-74, 28],
     badge: '翡翠湖',
     desc: '太行山中的高峡平湖，翡翠色湖面被赤壁丹崖环抱，游船、索道与天空之恋玻璃廊桥是核心玩法。',
-    image: assetUrl('/landmark-images/fenglinxia.jpg'),
+    image: assetUrl(`${ASSET_DIRS.landmarkImages}/fenglinxia.jpg`),
     submap: {
       lat: 35.3710,
       lon: 113.1480,
@@ -220,7 +220,7 @@ export const LANDMARKS: LandmarkConfig[] = [
     position: [-56, -16],
     badge: '峡谷',
     desc: '峡长谷幽、潭泉溪瀑遍布，和云台山主景区形成山水互补，适合徒步与避暑。',
-    image: assetUrl('/landmark-images/qinglongxia.jpg'),
+    image: assetUrl(`${ASSET_DIRS.landmarkImages}/qinglongxia.jpg`),
     submap: {
       lat: 35.4110,
       lon: 113.2435,
@@ -253,7 +253,7 @@ export const LANDMARKS: LandmarkConfig[] = [
     position: [50, -58],
     badge: '4A · 太极发源地',
     desc: '太极拳发源地，陈氏太极拳祖祠、太极拳博物馆与拳师展演构成完整的太极文化现场。',
-    image: assetUrl('/landmark-images/chenjiagou.jpg'),
+    image: assetUrl(`${ASSET_DIRS.landmarkImages}/chenjiagou.jpg`),
     submap: {
       lat: 34.942098,
       lon: 113.151004,
@@ -268,7 +268,7 @@ export const LANDMARKS: LandmarkConfig[] = [
     position: [72, -24],
     badge: '4A · 黄河故宫',
     desc: '清代皇家治水建筑群，红墙黄瓦、铜皮铁身碑与治水史料集中，被称为“黄河故宫”。',
-    image: assetUrl('/landmark-images/jiayingguan.jpg'),
+    image: assetUrl(`${ASSET_DIRS.landmarkImages}/jiayingguan.jpg`),
     submap: {
       lat: 35.0390,
       lon: 113.5032,
@@ -299,7 +299,7 @@ export const LANDMARKS: LandmarkConfig[] = [
     position: [-34, 4],
     badge: '4A',
     desc: '百年王封矿工业遗存，英式井架、坑口电厂与反帝大罢工陈列馆组成红色工业文旅地标。',
-    image: assetUrl('/landmark-images/xidajing.jpg'),
+    image: assetUrl(`${ASSET_DIRS.landmarkImages}/xidajing.jpg`),
     submap: {
       lat: 35.238210,
       lon: 113.164237,
@@ -444,3 +444,4 @@ export const LANDMARKS: LandmarkConfig[] = [
     desc: '以地方历史文化与书院文化为主题的展览馆，适合作为城区文化游的补充点位。',
   },
 ]
+

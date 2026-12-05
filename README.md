@@ -30,7 +30,8 @@ yunyou-jiaozuo-1.0/
 └── src/
     ├── main.ts                 # 流程状态机、主循环、拾取、打卡、视角切换、音频/菜单接线
     ├── config/
-    │   ├── assets.ts           # assetUrl/modelUrl 按 BASE_URL 拼子路径前缀
+    │   ├── assets.ts           # assetUrl/modelUrl、资源目录前缀 ASSET_DIRS、模型版本号
+    │   ├── app.ts             # 产品标识、版本号、存储 key、导出文件名常量
     │   ├── characters.ts       # 可选角色配置
     │   └── deviceTier.ts        # high/mid/low 性能分级
     ├── data/
