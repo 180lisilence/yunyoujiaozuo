@@ -22,5 +22,5 @@ tools/blender/preview-foot7.png
 tools/blender/preview-traveler-foot.png
 tools/blender/preview-walk6.png
 
-# 临时自动化调试页
-public/debug-menu.html
+# 临时自动化调试页（已移出 public，不参与构建；如需留存放工程外回收目录）
+debug-menu.html
