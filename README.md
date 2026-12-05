@@ -1,6 +1,6 @@
-# 云游焦作 1.1
+# 云游天下 1.1
 
-基于 Three.js 的网页端焦作三维漫游 Demo：选择人物角色进入三维地图，自由行走、切换俯瞰视角、查看景点介绍并打卡。**无登录系统**，打卡进度仅存浏览器本地。
+基于 Three.js 的网页端三维文旅漫游 Demo：选择人物角色进入三维地图，自由行走、切换俯瞰视角、查看景点介绍并打卡。**无登录系统**，打卡进度仅存浏览器本地。
 
 - 线上演示：https://180lisilence.github.io/yunyoujiaozuo/ （GitHub Pages，main 推送后 Actions 自动构建部署）
 - 调试模式：URL 加 `?debug=1` 常显调试 HUD，`~` 切换光标与面板
@@ -12,7 +12,7 @@
 
 ## 目录结构
 ```
-yunyou-jiaozuo-1.0/
+yunyou-tianxia/
 ├── index.html              # 三个状态屏：启动页 / 选角页 / 游戏 HUD
 ├── package.json
 ├── vite.config.ts
@@ -86,7 +86,7 @@ npm run dev
 - 14 套 3D Tiles（9 个景点 + 5 个独立地标子地图），配套 17 个 GLB（`tools/blender/build_landmarks.py` + `tools/tiles/build_tilesets.mjs`）
 - 四态动画状态机（idle/walk/run/jump）+ AnimationMixer 接入框架；静态 GLB 走根节点起伏降级
 - WebAudio 占位音频：氛围 BGM、点位提示音、静音开关、子地图暂停/恢复
-- 打卡记录 JSON 导出 / 导入：设置菜单可导出 `yunyou-jiaozuo-checkin.json`，也可选择 JSON 导入恢复；纯本地文件，不联网
+- 打卡记录 JSON 导出 / 导入：设置菜单可导出 `yunyou-tianxia-checkin.json`，也可选择 JSON 导入恢复；纯本地文件，不联网
 - 调试面板（`?debug=1`）追加近 0.5 秒窗口平均 FPS 显示，用于性能观测
 - 设备性能分级（D1）：按 CPU 核数 / 内存 / 触屏标识 / WebGL 软件渲染迹象分 high / mid / low，钳制 DPR、抗锯齿与阴影档位；调试面板可读档位、DPR、draw call、三角面、几何与贴图数
 - 行道树 InstancedMesh 实例化渲染（D3）：共享圆柱 / 球体几何，逐实例写矩阵，参与遮挡射线检测，dispose 释放实例矩阵
@@ -101,11 +101,11 @@ npm run dev
 - 窄屏触屏：已用 Pixel 5 / API34 模拟器（横屏 CSS 视口 802×268）回归启动 → 选角 → 摇杆 / 跳跃 / 环视 → 图鉴计数 → 设置菜单 → 子地图 → 纪念卡导出链路；双指捏合缩放手势状态机与真实直板机 390×844 观感、帧率 / 发热仍待真机复验（R9）
 
 ## 版本与基线
-- 当前版本：1.1.0（性能分级 / 树木实例化 / 本地图鉴与纪念卡；线上站点与已有地标 / 子地图保留）
+- 当前版本：1.1.0（品牌升级为云游天下；性能分级 / 树木实例化 / 本地图鉴与纪念卡；线上站点与已有地标 / 子地图保留）
 - 代码基线：以当前 `main` 分支 HEAD 为准（见 `git log`）；远端仓库 `https://github.com/180lisilence/yunyoujiaozuo`
 - 线上演示：https://180lisilence.github.io/yunyoujiaozuo/ （GitHub Pages，由 `.github/workflows/deploy-pages.yml` 自动部署）
 - 本地验收：`npm install && npm run build` 通过；preview 静态资源点检 73/73 返回 200
 
 ## 备注
 - 全程无注册/登录入口；清除浏览器数据会清空本地打卡记录，可用「导出打卡」先备份。
-- 坐标、文案、素材均为占位，正式展示前需替换为焦作真实资料与授权素材。
+- 坐标、文案、素材均为占位；当前首批点位以焦作内容填充，后续按云游天下框架接入其他城市，正式展示前替换为各地真实资料与授权素材。

@@ -20,7 +20,7 @@ export interface SpotConfig {
 }
 
 /**
- * 焦作首批点位 + 城市沙盘模块。
+ * 首批点位 + 城市沙盘模块。
  * 城市沙盘与景点/景观同级：同列表、可定位、可查看、可打卡。
  * 坐标为局部平面坐标，后续接入真实经纬度时在 map 层统一换算。
  */
@@ -30,7 +30,7 @@ export const SPOTS: SpotConfig[] = [
     name: '云台山',
     category: '山水景区',
     type: 'spot',
-    desc: '焦作代表性 5A 景区，峡谷、瀑布与山体景观集中，是云游焦作的核心山水名片。',
+    desc: '代表性 5A 景区，峡谷、瀑布与山体景观集中，是本版图的核心山水名片。',
     position: [-60, 50],
     checkable: true,
     image: assetUrl('/spot-images/yuntaishan.jpg'),
@@ -110,7 +110,7 @@ export const SPOTS: SpotConfig[] = [
     name: '城市全景沙盘',
     category: '城市沙盘',
     type: 'sandtable',
-    desc: '与景点同级的微缩城市全景模型，集中呈现焦作主要片区、地标与水系的整体格局；沙盘内微缩地标可对应实景景点。',
+    desc: '与景点同级的微缩城市全景模型，集中呈现本城主要片区、地标与水系的整体格局；沙盘内微缩地标可对应实景景点。',
     position: [60, -45],
     checkable: true,
     image: assetUrl('/spot-images/city-sandtable.jpg'),

@@ -699,7 +699,7 @@ window.addEventListener('keydown', (e) => {
 /* ---------- 打卡记录导出 / 导入（本地 JSON，不联网） ---------- */
 function exportCheckins() {
   const payload = {
-    app: 'yunyou-jiaozuo',
+    app: 'yunyou-tianxia',
     version: '1.1.0',
     exportedAt: new Date().toISOString(),
     checked: [...checked],
@@ -709,7 +709,7 @@ function exportCheckins() {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = 'yunyou-jiaozuo-checkin.json'
+  a.download = 'yunyou-tianxia-checkin.json'
   document.body.appendChild(a)
   a.click()
   a.remove()
@@ -766,7 +766,7 @@ function exportMemoryCard() {
   ctx.textAlign = 'center'
   ctx.fillStyle = '#e8eef7'
   ctx.font = 'bold 46px "Microsoft YaHei", sans-serif'
-  ctx.fillText('云游焦作', W / 2, 128)
+  ctx.fillText('云游天下', W / 2, 128)
   ctx.fillStyle = '#7fd4ff'
   ctx.font = '24px "Microsoft YaHei", sans-serif'
   ctx.fillText('足迹纪念卡', W / 2, 170)
@@ -836,14 +836,14 @@ function exportMemoryCard() {
   ctx.textAlign = 'center'
   ctx.fillStyle = '#6b7d93'
   ctx.font = '16px "Microsoft YaHei", sans-serif'
-  ctx.fillText('本地生成 · 云游焦作', W / 2, H - 56)
+  ctx.fillText('本地生成 · 云游天下', W / 2, H - 56)
 
   cv.toBlob((blob) => {
     if (!blob) return
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `yunyou-jiaozuo-card-${dateStr}.png`
+    a.download = `yunyou-tianxia-card-${dateStr}.png`
     document.body.appendChild(a)
     a.click()
     a.remove()

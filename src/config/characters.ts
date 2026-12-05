@@ -11,14 +11,14 @@ export const CHARACTERS: CharacterConfig[] = [
   {
     id: 'student',
     name: '学生游客',
-    desc: '初次来焦作游览，背着休闲背包。',
+    desc: '初次出门游历，背着休闲背包。',
     color: 0x4ea1ff,
     accent: 0xffd166,
   },
   {
     id: 'guide',
     name: '本地向导',
-    desc: '熟悉城市与景点，带你逛遍焦作。',
+    desc: '熟悉城市与景点，带你逛遍各处风物。',
     color: 0x52d98a,
     accent: 0xffffff,
   },
