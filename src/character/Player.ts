@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import type { CharacterConfig } from '../config/characters'
-import { modelUrl, ASSET_DIRS } from '../config/assets'
+import { compressedModelUrl, modelUrl, ASSET_DIRS } from '../config/assets'
 import { debugLog } from '../util/debug'
 
 const MOVE_SPEED = 3.2
@@ -36,6 +36,16 @@ export interface Obstacle {
   /** 方块建筑的包围半宽/半深；缺失时按圆形障碍处理 */
   halfW?: number
   halfD?: number
+}
+
+/** 动画剪辑名归一化：兼容 idle/idle/walk/walking/run/running/jump/jumping 等导出命名 */
+function normalizeClipName(name: string): string {
+  const n = name.toLowerCase().trim()
+  if (/(idle|stand|static|wait)/.test(n)) return 'idle'
+  if (/(^walk|walking|stroll)/.test(n)) return 'walk'
+  if (/(run|running|sprint)/.test(n)) return 'run'
+  if (/(jump|jumping|hop|leap)/.test(n)) return 'jump'
+  return n
 }
 
 export class Player {
@@ -142,11 +152,12 @@ export class Player {
     this.updateKnob()
   }
 
-  /** 异步加载 GLB 角色模型；成功后替换程序化占位，失败则保留占位回退 */
+  /** 异步加载 GLB 角色模型；成功后替换程序化占位，失败则先回退原件、再回退占位 */
   private loadModel() {
     const loader = new GLTFLoader()
+    const rawUrl = `${ASSET_DIRS.models}/${this.config.id}.glb`
     loader.load(
-      modelUrl(`${ASSET_DIRS.models}/${this.config.id}.glb`),
+      compressedModelUrl(rawUrl),
       (gltf) => {
         if (this.disposed) return
         const root = gltf.scene
@@ -158,7 +169,7 @@ export class Player {
         // 骨骼动画：收集 idle/walk/run/jump 剪辑；无动画则 mixer 保持 null，走程序化降级
         this.clips = {}
         gltf.animations.forEach((clip) => {
-          this.clips[clip.name.toLowerCase()] = clip
+          this.clips[normalizeClipName(clip.name)] = clip
         })
         if (Object.keys(this.clips).length > 0) {
           this.mixer = new THREE.AnimationMixer(root)
@@ -167,9 +178,17 @@ export class Player {
       },
       undefined,
       () => {
-        // 模型缺失或加载失败：保留程序化占位
-        this.useGlb = false
-        console.warn('[player] GLB fallback to placeholder:', this.config.id)
+        // 压缩产物缺失/失败：尝试原始 GLB；仍失败保留程序化占位
+        const compressed = compressedModelUrl(rawUrl)
+        if (compressed !== modelUrl(rawUrl)) {
+          loader.load(modelUrl(rawUrl), () => {}, undefined, () => {
+            this.useGlb = false
+            console.warn('[player] GLB fallback to placeholder:', this.config.id)
+          })
+        } else {
+          this.useGlb = false
+          console.warn('[player] GLB fallback to placeholder:', this.config.id)
+        }
       },
     )
   }
@@ -485,9 +504,13 @@ export class Player {
     return this.group.position
   }
 
+  /** 当前朝向（只读，供小地图绘制方向） */
+  get heading(): number {
+    return this.yaw
+  }
+
   /** 调试 HUD 数据：按键集合、坐标、朝向、移动向量、碰撞推回次数 */
-  getDebugInfo() {
-    return {
+  getDebugInfo() {    return {
       keys: [...this.keys],
       x: this.group.position.x,
       y: this.group.position.y,
@@ -639,7 +662,14 @@ export class Player {
     if (this.mixer) {
       const name = this.clips[state] ? state : this.clips.idle ? 'idle' : state
       const clip = this.clips[name]
-      if (clip && this.currentAnim !== name) {
+      if (!clip) {
+        // 期望状态缺失：兜底回退到静态模型，避免 mixer 卡在空动作
+        this.mixer = null
+        this.currentAction = null
+        this.currentAnim = ''
+        return
+      }
+      if (this.currentAnim !== name) {
         const next = this.mixer.clipAction(clip)
         if (this.currentAction) this.currentAction.fadeOut(0.18)
         // 跳跃只播一次；其余循环

@@ -1,0 +1,110 @@
+{
+  "generated": "2026-12-17T09:45:24.172Z",
+  "totalSrc": 3922404,
+  "totalDst": 1204416,
+  "ratio": "69.3",
+  "items": [
+    {
+      "rel": "guide.glb",
+      "srcSize": 861840,
+      "dstSize": 283672,
+      "ratio": "67.1"
+    },
+    {
+      "rel": "landmarks\\chenjiagou.glb",
+      "srcSize": 115864,
+      "dstSize": 29784,
+      "ratio": "74.3"
+    },
+    {
+      "rel": "landmarks\\city-sandtable.glb",
+      "srcSize": 149164,
+      "dstSize": 31008,
+      "ratio": "79.2"
+    },
+    {
+      "rel": "landmarks\\dashahe.glb",
+      "srcSize": 170988,
+      "dstSize": 49352,
+      "ratio": "71.1"
+    },
+    {
+      "rel": "landmarks\\fenglinxia.glb",
+      "srcSize": 84512,
+      "dstSize": 26040,
+      "ratio": "69.2"
+    },
+    {
+      "rel": "landmarks\\fengshanzhen.glb",
+      "srcSize": 34576,
+      "dstSize": 6952,
+      "ratio": "79.9"
+    },
+    {
+      "rel": "landmarks\\filmcity.glb",
+      "srcSize": 66764,
+      "dstSize": 21208,
+      "ratio": "68.2"
+    },
+    {
+      "rel": "landmarks\\jiaozuostation.glb",
+      "srcSize": 55056,
+      "dstSize": 11840,
+      "ratio": "78.5"
+    },
+    {
+      "rel": "landmarks\\jiayingguan.glb",
+      "srcSize": 144772,
+      "dstSize": 39104,
+      "ratio": "73.0"
+    },
+    {
+      "rel": "landmarks\\longyuanhu.glb",
+      "srcSize": 38080,
+      "dstSize": 11176,
+      "ratio": "70.7"
+    },
+    {
+      "rel": "landmarks\\qinglongxia.glb",
+      "srcSize": 124368,
+      "dstSize": 36344,
+      "ratio": "70.8"
+    },
+    {
+      "rel": "landmarks\\qingtianhe.glb",
+      "srcSize": 63212,
+      "dstSize": 20296,
+      "ratio": "67.9"
+    },
+    {
+      "rel": "landmarks\\shennongshan.glb",
+      "srcSize": 77476,
+      "dstSize": 21888,
+      "ratio": "71.7"
+    },
+    {
+      "rel": "landmarks\\xidajing.glb",
+      "srcSize": 135928,
+      "dstSize": 32440,
+      "ratio": "76.1"
+    },
+    {
+      "rel": "landmarks\\yuntaishan.glb",
+      "srcSize": 77592,
+      "dstSize": 23648,
+      "ratio": "69.5"
+    },
+    {
+      "rel": "student.glb",
+      "srcSize": 885304,
+      "dstSize": 287008,
+      "ratio": "67.6"
+    },
+    {
+      "rel": "traveler.glb",
+      "srcSize": 836908,
+      "dstSize": 272656,
+      "ratio": "67.4"
+    }
+  ]
+}

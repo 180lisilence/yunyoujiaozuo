@@ -3,9 +3,12 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { World } from './scene/World'
 import { Player } from './character/Player'
 import { CHARACTERS, type CharacterConfig } from './config/characters'
-import { SPOTS, type SpotConfig } from './data/spots'
-import { LANDMARKS, type LandmarkConfig } from './data/landmarks'
-import { QUIZ } from './data/quiz'
+import type { SpotConfig } from './data/spots'
+import type { LandmarkConfig } from './data/landmarks'
+import type { QuizQuestion } from './data/quiz'
+import { loadData } from './data/loader'
+import { Minimap } from './scene/Minimap'
+import { CARD_TEMPLATES, drawTrailMap, type CardTemplate, type CardPoint } from './logic/memoryCard'
 import { DEBUG } from './util/debug'
 import { audio } from './audio/audioManager'
 import { assetUrl, ASSET_DIRS } from './config/assets'
@@ -21,6 +24,10 @@ const TRAIL_KEY = STORAGE_KEYS.trailTimestamps
 
 let world: World | null = null
 let player: Player | null = null
+/** 2D 导览小地图（方向六） */
+let minimap: Minimap | null = null
+/** 场景内指向小地图所选点位的指引箭头 */
+let guideArrow: THREE.ArrowHelper | null = null
 let overview: OrbitControls | null = null
 let mode: 'roam' | 'overview' = 'roam'
 let selected: CharacterConfig = CHARACTERS[0]
@@ -33,6 +40,8 @@ let debugPanelVisible = DEBUG
 let subSpot: SpotConfig | null = null
 /** 已触发过进入的点位：离开半径后才允许再次触发，避免反复弹出 */
 let enteredId: string | null = null
+/** 当前处于触发半径内、等待玩家主动按键进入的点位（null 表示不在任何点位附近） */
+let nearbySpot: SpotConfig | null = null
 /** 靠近触发半径（米） */
 const TRIGGER_RADIUS = 7
 
@@ -84,6 +93,11 @@ function saveVisited(set: Set<string>) {
   }
 }
 let visited = loadVisited()
+
+/** 运行时业务数据（方向五）：启动时由 loader 异步填充；JSON 失败回退静态内置 */
+let SPOTS: SpotConfig[] = []
+let LANDMARKS: LandmarkConfig[] = []
+let QUIZ: QuizQuestion[] = []
 
 /** 足迹时间线：id -> 首次打卡/浏览时间戳（ms），向后兼容旧版无记录 */
 function loadTrail(): Record<string, number> {
@@ -239,8 +253,8 @@ function rankTitle() {
   return { title: '启程旅人', badge: '🌱', pct }
 }
 
-/** 可打卡景点全集（完成度统计口径） */
-const CHECKABLE_SPOTS = SPOTS.filter((s) => s.checkable)
+/** 可打卡景点全集（完成度统计口径）；数据加载后刷新 */
+let CHECKABLE_SPOTS: SpotConfig[] = []
 
 function spotProgress() {
   const total = CHECKABLE_SPOTS.length
@@ -333,7 +347,14 @@ if (screen.orientation && typeof screen.orientation.addEventListener === 'functi
 updateRotateHint()
 
 /* ---------- 启动页 ---------- */
-function boot() {
+async function boot() {
+  // 先异步加载业务数据（JSON 资产层，失败回退静态内置），再进入选角页
+  const data = await loadData()
+  SPOTS = data.spots
+  LANDMARKS = data.landmarks
+  QUIZ = data.quiz
+  CHECKABLE_SPOTS = SPOTS.filter((s) => s.checkable)
+
   const bar = $('loading-bar')
   let p = 0
   const timer = setInterval(() => {
@@ -398,6 +419,30 @@ function updateDebugPanel() {
       : '')
 }
 
+/* ---------- 小地图指引箭头（方向六） ---------- */
+/** 场景内从玩家头顶指向所选点位的直线箭头；仅作方向指引，不做寻路 */
+function showGuideTo(x: number, z: number) {
+  if (!world || !player) return
+  if (guideArrow) {
+    world.scene.remove(guideArrow)
+    guideArrow = null
+  }
+  const origin = player.group.position.clone().setY(player.group.position.y + 1.6)
+  const target = new THREE.Vector3(x, world.getHeightAt(x, z) + 1.6, z)
+  const dir = target.clone().sub(origin)
+  const len = dir.length()
+  if (len < 0.5) return
+  dir.normalize()
+  guideArrow = new THREE.ArrowHelper(dir, origin, Math.min(len, 40), 0xffd166, 1.6, 0.9)
+  world.scene.add(guideArrow)
+}
+
+function clearGuideArrow() {
+  if (guideArrow && world) world.scene.remove(guideArrow)
+  guideArrow = null
+  minimap?.clearTarget()
+}
+
 /* ---------- 进入游戏 ---------- */
 function enterGame() {
   $('screen-select').classList.add('hidden')
@@ -419,6 +464,10 @@ function enterGame() {
   // 出生在纵向道路中央开阔段，避免落在随机建筑/树木包围里被碰撞推住
   player.group.position.set(0, 0, 14)
   world.scene.add(player.group)
+
+  // 2D 导览小地图：点击点位在场景内显示指向箭头
+  minimap = new Minimap(SPOTS, LANDMARKS, (marker) => showGuideTo(marker.x, marker.z))
+
   syncCrosshair()
   ensureDebugPanel()
 
@@ -433,6 +482,8 @@ function enterGame() {
   renderLandmarkList()
   setPanelTab(panelTab)
   bindCanvasPick()
+  // 成就墙/外部链接带回：#focus=<id> 时进入场景后定位到对应景点/地标
+  applyFocusHash()
   // 挂载静态 BGM 轨道；无授权素材时回退程序化氛围音
   audio.setBgmTrack(assetUrl(`${ASSET_DIRS.audio}/bgm.wav`))
   // 首次用户交互（点击/按键）解锁 AudioContext 并启动 BGM
@@ -484,7 +535,7 @@ function showInfo(spot: SpotConfig) {
   $('info-meta').textContent = `${spot.category} · ${spot.type === 'sandtable' ? '城市沙盘' : '已接入实景子地图'}`
   $('info-desc').textContent = spot.desc
   showCaption(spot.desc)
-  audio.playNarration(spot.id)
+  audio.playNarration(spot.id, 'audio' in spot ? (spot as { audio?: string }).audio : undefined)
   const img = $<HTMLImageElement>('info-img')
   if (spot.image) {
     img.src = spot.image
@@ -526,6 +577,8 @@ function showLandmarkInfo(landmark: LandmarkConfig) {
     `${landmark.category}${landmark.badge ? ' · ' + landmark.badge : ''}` +
     (hasRealScene ? ' · 实景子地图' : '')
   $('info-desc').textContent = landmark.desc
+  showCaption(landmark.desc)
+  audio.playNarration(landmark.id, landmark.audio)
   const linked = landmark.spotId ? SPOTS.find((s) => s.id === landmark.spotId) : undefined
   const ownSubmap: SpotConfig | undefined = landmark.submap
     ? {
@@ -537,6 +590,7 @@ function showLandmarkInfo(landmark: LandmarkConfig) {
         position: landmark.position,
         checkable: false,
         image: landmark.image,
+        audio: landmark.audio,
         view: landmark.submap.view,
       }
     : undefined
@@ -657,7 +711,7 @@ function enterSubMap(spot: SpotConfig, displayName = spot.name) {
   player?.setInputEnabled(false)
   audio.pauseBgm()
   showCaption(spot.desc)
-  audio.playNarration(spot.id)
+  audio.playNarration(spot.id, 'audio' in spot ? (spot as { audio?: string }).audio : undefined)
   $('submap-title').textContent = displayName
   $('submap-desc').textContent = spot.desc
   const img = $<HTMLImageElement>('submap-img')
@@ -669,6 +723,7 @@ function enterSubMap(spot: SpotConfig, displayName = spot.name) {
   }
   $('submap').classList.remove('hidden')
   document.body.classList.add('submap-open')
+  clearGuideArrow()
 }
 
 function exitSubMap() {
@@ -689,16 +744,19 @@ function exitSubMap() {
   subSpot = null
   // 退出后先锁住该点位，等玩家真正走出触发半径再解锁，避免原地立刻重新进入
   enteredId = exitedId
+  nearbySpot = null
+  $<HTMLElement>('near-prompt').classList.add('hidden')
   $('submap').classList.add('hidden')
   document.body.classList.remove('submap-open')
   syncCrosshair()
 }
 
-/** 漫游中检测玩家是否靠近可进入景点 */
+/** 漫游中检测玩家是否靠近可进入景点：只显示提示，不自动进入/打卡 */
 function checkNearSpot() {
   if (!player || subSpot) return
   const px = player.group.position.x
   const pz = player.group.position.z
+  let found: SpotConfig | null = null
   for (const spot of SPOTS) {
     if (!spot.checkable) continue
     const [x, z] = spot.position
@@ -707,12 +765,30 @@ function checkNearSpot() {
     // 沙盘体量大、碰撞外沿远，触发半径单独放宽
     const radius = spot.type === 'sandtable' ? 18 : TRIGGER_RADIUS
     if (dx * dx + dz * dz < radius * radius) {
-      if (enteredId !== spot.id) enterSubMap(spot)
-      return
+      found = spot
+      break
     }
   }
-  // 离开所有点位半径后清除触发标记，允许下次再进入
-  enteredId = null
+  const prompt = $<HTMLElement>('near-prompt')
+  if (found) {
+    nearbySpot = found
+    prompt.innerHTML = `前方是 <b>${found.name}</b> · 按 <b>E</b> 进入游览`
+    prompt.classList.remove('hidden')
+  } else {
+    nearbySpot = null
+    prompt.classList.add('hidden')
+    // 离开所有点位半径后清除触发标记，允许下次再进入
+    enteredId = null
+  }
+}
+
+/** 玩家在景点附近主动按 E 才进入子地图并打卡 */
+function tryEnterNearbySpot() {
+  if (!nearbySpot || subSpot || !player) return
+  const spot = nearbySpot
+  if (enteredId === spot.id) return
+  enterSubMap(spot)
+  $<HTMLElement>('near-prompt').classList.add('hidden')
 }
 
 $('submap-back').addEventListener('click', exitSubMap)
@@ -771,6 +847,23 @@ function focusSpot(spot: SpotConfig) {
     overview.target.set(x, world?.getHeightAt(x, z) ?? 0, z)
     overview.update()
   }
+}
+
+/** 解析 #focus=<id>：定位到对应景点或地标并展开信息面板 */
+function applyFocusHash() {
+  const hash = location.hash
+  if (!hash.startsWith('#focus=')) return
+  const id = decodeURIComponent(hash.slice('#focus='.length))
+  if (!id) return
+  const spot = SPOTS.find((s) => s.id === id)
+  if (spot) {
+    setMode('overview')
+    focusSpot(spot)
+    showInfo(spot)
+    return
+  }
+  const landmark = LANDMARKS.find((l) => l.id === id)
+  if (landmark) showLandmarkInfo(landmark)
 }
 
 $('btn-view').addEventListener('click', () => {
@@ -869,10 +962,12 @@ btnJump.addEventListener('pointerdown', (e) => {
 })
 
 window.addEventListener('keydown', (e) => {
+  if (e.repeat) return
   if (e.code === 'KeyV') { e.preventDefault(); toggleCamera() }
   else if (e.code === 'KeyT') cycleTime()
   else if (e.code === 'KeyN') toggleWeather()
   else if (e.code === 'KeyL') toggleLock()
+  else if (e.code === 'KeyE') { e.preventDefault(); tryEnterNearbySpot() }
 })
 
 /* ---------- 打卡记录导出 / 导入（本地 JSON，不联网） ---------- */
@@ -926,8 +1021,56 @@ function trailEntries(): { id: string; name: string; at: number }[] {
     .sort((a, b) => a.at - b.at)
 }
 
-/** 本地生成足迹纪念卡 PNG：纯前端 Canvas 绘图，不联网、不托管图片 */
+/** 本地生成足迹纪念卡 PNG：纯前端 Canvas 绘图，不联网、不托管图片；支持三套模板与轨迹图 */
 function exportMemoryCard() {
+  // 模板选择弹窗：三选一点确认生成；未选择/取消则回退默认夜间模板（原固定模板）
+  const chosen = askCardTemplate()
+  chosen.then((tpl) => renderMemoryCard(tpl))
+}
+
+/** 模板选择弹窗：返回所选模板；取消时回退夜间模板 */
+function askCardTemplate(): Promise<CardTemplate> {
+  return new Promise((resolve) => {
+    const mask = document.createElement('div')
+    mask.style.cssText =
+      'position:fixed;inset:0;z-index:9000;background:rgba(6,12,22,.7);display:flex;align-items:center;justify-content:center;padding:20px;'
+    const panel = document.createElement('div')
+    panel.style.cssText =
+      'background:#1c2c42;border:1px solid rgba(78,161,255,.3);border-radius:16px;padding:20px;max-width:420px;width:100%;'
+    panel.innerHTML = '<h3 style="color:#e8eef7;font-size:18px;margin-bottom:14px;">选择纪念卡模板</h3>'
+    const row = document.createElement('div')
+    row.style.cssText = 'display:flex;gap:12px;flex-wrap:wrap;justify-content:center;'
+    CARD_TEMPLATES.forEach((tpl) => {
+      const btn = document.createElement('button')
+      btn.style.cssText = `flex:1;min-width:104px;border:1px solid rgba(78,161,255,.35);border-radius:12px;padding:0;overflow:hidden;cursor:pointer;background:transparent;`
+      btn.innerHTML = `
+        <div style="height:72px;background:linear-gradient(180deg,${tpl.bgTop},${tpl.bgBottom});"></div>
+        <div style="padding:8px;color:${tpl.text};font-size:14px;">${tpl.label}</div>`
+      btn.addEventListener('click', () => {
+        cleanup()
+        resolve(tpl)
+      })
+      row.appendChild(btn)
+    })
+    panel.appendChild(row)
+    const cancel = document.createElement('button')
+    cancel.textContent = '取消（默认模板）'
+    cancel.style.cssText = 'margin-top:14px;width:100%;padding:10px;border:1px solid rgba(255,255,255,.2);border-radius:10px;background:transparent;color:#cdd9e8;cursor:pointer;'
+    cancel.addEventListener('click', () => {
+      cleanup()
+      resolve(CARD_TEMPLATES.find((t) => t.id === 'night')!)
+    })
+    panel.appendChild(cancel)
+    mask.appendChild(panel)
+    document.body.appendChild(mask)
+    function cleanup() {
+      mask.remove()
+    }
+  })
+}
+
+/** 按所选模板渲染纪念卡并下载 */
+function renderMemoryCard(tpl: CardTemplate) {
   const W = 750
   const H = 1000
   const cv = document.createElement('canvas')
@@ -941,10 +1084,10 @@ function exportMemoryCard() {
   const rank = rankTitle()
   const trail = trailEntries()
 
-  // 背景渐变
+  // 背景渐变（按模板）
   const bg = ctx.createLinearGradient(0, 0, 0, H)
-  bg.addColorStop(0, '#1b2f4a')
-  bg.addColorStop(1, '#0e1726')
+  bg.addColorStop(0, tpl.bgTop)
+  bg.addColorStop(1, tpl.bgBottom)
   ctx.fillStyle = bg
   ctx.fillRect(0, 0, W, H)
 
@@ -956,16 +1099,16 @@ function exportMemoryCard() {
 
   // 标题与日期
   ctx.textAlign = 'center'
-  ctx.fillStyle = '#e8eef7'
+  ctx.fillStyle = tpl.text
   ctx.font = 'bold 46px "Microsoft YaHei", sans-serif'
   ctx.fillText('云游天下', W / 2, 128)
-  ctx.fillStyle = '#7fd4ff'
+  ctx.fillStyle = tpl.subText
   ctx.font = '24px "Microsoft YaHei", sans-serif'
   ctx.fillText('足迹纪念卡', W / 2, 170)
-  ctx.fillStyle = '#ffd166'
+  ctx.fillStyle = tpl.accent
   ctx.font = '18px "Microsoft YaHei", sans-serif'
   ctx.fillText(`${rank.badge} ${rank.title}`, W / 2, 200)
-  ctx.fillStyle = '#9fb0c5'
+  ctx.fillStyle = tpl.subText
   ctx.font = '18px "Microsoft YaHei", sans-serif'
   ctx.fillText(dateStr, W / 2, 226)
 
@@ -974,15 +1117,15 @@ function exportMemoryCard() {
   const barW = W - pad * 2
   const drawBar = (y: number, label: string, done: number, total: number, pct: number, color: string) => {
     ctx.textAlign = 'left'
-    ctx.fillStyle = '#cdd9e8'
+    ctx.fillStyle = tpl.text
     ctx.font = '20px "Microsoft YaHei", sans-serif'
     ctx.fillText(label, barX, y)
     ctx.textAlign = 'right'
-    ctx.fillStyle = '#9fb0c5'
+    ctx.fillStyle = tpl.subText
     ctx.font = '18px "Microsoft YaHei", sans-serif'
     ctx.fillText(`${done}/${total} · ${pct}%`, barX + barW, y)
     const by = y + 14
-    ctx.fillStyle = '#1c2c42'
+    ctx.fillStyle = 'rgba(0,0,0,.25)'
     roundRectPath(ctx, barX, by, barW, 14, 7)
     ctx.fill()
     if (pct > 0) {
@@ -994,43 +1137,58 @@ function exportMemoryCard() {
   drawBar(268, '景点打卡', sp.done, sp.total, sp.pct, '#52d98a')
   drawBar(340, '地标浏览', lp.done, lp.total, lp.pct, '#4ea1ff')
 
-  // 足迹时间线（按首次记录时间升序）
-  let y = 356
+  // 足迹轨迹图：按时间顺序把点位连成线
+  const pointMap = new Map<string, CardPoint>()
+  SPOTS.forEach((s) => pointMap.set(s.id, { id: s.id, name: s.name, x: s.position[0], z: s.position[1] }))
+  LANDMARKS.forEach((l) => pointMap.set(l.id, { id: l.id, name: l.name, x: l.position[0], z: l.position[1] }))
+  const trailPoints = trail.map((t) => pointMap.get(t.id)).filter((p): p is CardPoint => Boolean(p))
+  const mapRect = { x: pad, y: 376, w: barW, h: 250 }
   ctx.textAlign = 'left'
-  ctx.fillStyle = '#e8eef7'
+  ctx.fillStyle = tpl.text
+  ctx.font = 'bold 22px "Microsoft YaHei", sans-serif'
+  ctx.fillText('足迹轨迹', pad, mapRect.y - 12)
+  drawTrailMap(ctx, trailPoints, { ...mapRect, y: mapRect.y + 4 }, tpl.accent, tpl.trail)
+
+  // 足迹时间线（按首次记录时间升序）
+  let y = mapRect.y + mapRect.h + 40
+  ctx.textAlign = 'left'
+  ctx.fillStyle = tpl.text
   ctx.font = 'bold 22px "Microsoft YaHei", sans-serif'
   ctx.fillText('游览足迹', pad, y)
   y += 34
   if (trail.length === 0) {
-    ctx.fillStyle = '#7d8ea3'
+    ctx.fillStyle = tpl.subText
     ctx.font = '18px "Microsoft YaHei", sans-serif'
     ctx.fillText('暂无记录，先去逛逛吧', pad, y)
   } else {
-    const shown = trail.slice(0, 10)
-    ctx.fillStyle = '#dbe6f2'
-    ctx.font = '18px "Microsoft YaHei", sans-serif'
+    const shown = trail.slice(0, 6)
+    ctx.fillStyle = tpl.text
     shown.forEach((t) => {
       const d = new Date(t.at)
       const ds = `${d.getMonth() + 1}/${d.getDate()}`
-      ctx.fillStyle = '#7d8ea3'
+      ctx.fillStyle = tpl.subText
       ctx.font = '15px "Microsoft YaHei", sans-serif'
       ctx.fillText(ds, pad, y)
-      ctx.fillStyle = '#dbe6f2'
+      ctx.fillStyle = tpl.text
       ctx.font = '18px "Microsoft YaHei", sans-serif'
       ctx.fillText(t.name, pad + 56, y)
       y += 30
     })
     if (trail.length > shown.length) {
-      ctx.fillStyle = '#7d8ea3'
+      ctx.fillStyle = tpl.subText
       ctx.font = '17px "Microsoft YaHei", sans-serif'
       ctx.fillText(`……等 ${trail.length} 处`, pad, y)
       y += 30
     }
   }
 
-  // 底部署名
+  // 底部统计文案
   ctx.textAlign = 'center'
-  ctx.fillStyle = '#6b7d93'
+  ctx.fillStyle = tpl.accent
+  ctx.font = 'bold 20px "Microsoft YaHei", sans-serif'
+  ctx.fillText(`打卡 ${sp.done} 个景点 · 浏览 ${lp.done} 个地标`, W / 2, H - 96)
+  // 底部署名
+  ctx.fillStyle = tpl.subText
   ctx.font = '16px "Microsoft YaHei", sans-serif'
   ctx.fillText('本地生成 · 云游天下', W / 2, H - 56)
 
@@ -1100,6 +1258,9 @@ $('btn-quiz').addEventListener('click', openQuiz)
 $('quiz-close').addEventListener('click', closeQuiz)
 $('btn-export-check').addEventListener('click', exportCheckins)
 $('btn-export-card').addEventListener('click', exportMemoryCard)
+$('btn-achievements').addEventListener('click', () => {
+  location.href = './achievements.html'
+})
 const checkFileInput = $<HTMLInputElement>('check-file-input')
 $('btn-import-check').addEventListener('click', () => checkFileInput.click())
 checkFileInput.addEventListener('change', () => {
@@ -1148,6 +1309,14 @@ function loop() {
   } else if (overview) {
     overview.update()
   }
+  // 小地图跟随玩家位置；指引箭头持续指向所选点位
+  if (player && minimap) {
+    minimap.update(player.group.position.x, player.group.position.z, player.heading)
+  }
+  if (guideArrow && player) {
+    const origin = player.group.position.clone().setY(player.group.position.y + 1.6)
+    guideArrow.position.copy(origin)
+  }
   updateDebugPanel()
   world.update(dt)
 
@@ -1182,5 +1351,5 @@ if (!webGLAvailable()) {
   $('final-notice').classList.add('hidden')
   $('screen-nogl').classList.remove('hidden')
 } else {
-  boot()
+  void boot()
 }

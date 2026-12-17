@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite'
+import { resolve } from 'path'
 
 export default defineConfig({
   // GitHub Pages 项目站子路径；本地 dev 下 BASE_URL 仍为 '/'
@@ -27,6 +28,10 @@ export default defineConfig({
     outDir: 'dist',
     sourcemap: false,
     rollupOptions: {
+      input: {
+        main: resolve(__dirname, 'index.html'),
+        achievements: resolve(__dirname, 'achievements.html'),
+      },
       output: {
         manualChunks(id: string) {
           if (id.includes('node_modules')) {

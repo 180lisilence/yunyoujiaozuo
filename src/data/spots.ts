@@ -15,6 +15,8 @@ export interface SpotConfig {
   checkable: boolean
   /** 实景图片（public/spot-images 下相对路径） */
   image?: string
+  /** 讲解音频（public/audio/narration 下相对路径，缺省回退提示音） */
+  audio?: string
   /** 子地图机位与独立模型落位（无瓦片场景可省略） */
   view?: LandmarkSubmapView
 }

@@ -119,9 +119,9 @@ class AudioManager {
   }
 
   /** 点位真人讲解：按点位 id 加载；素材缺失/失败回退提示音 */
-  playNarration(spotId: string) {
+  playNarration(spotId: string, audioUrl?: string) {
     this.stopNarration()
-    const url = assetUrl(`${ASSET_DIRS.narration}/${spotId}.wav`)
+    const url = audioUrl || assetUrl(`${ASSET_DIRS.narration}/${spotId}.wav`)
     const a = new Audio()
     a.src = url
     a.volume = 1

@@ -18,7 +18,7 @@ export const ASSET_DIRS = {
 
 /** 拼接带 base 前缀的 public 资源地址（兼容 GitHub Pages 子路径部署） */
 export function assetUrl(path: string): string {
-  const base = (import.meta.env.BASE_URL || '/').replace(/\/$/, '')
+  const base = (import.meta.env?.BASE_URL || '/').replace(/\/$/, '')
   const p = path.replace(/^\//, '')
   return `${base}/${p}`
 }
@@ -26,4 +26,22 @@ export function assetUrl(path: string): string {
 /** 拼接带版本号的模型地址 */
 export function modelUrl(path: string): string {
   return `${assetUrl(path)}?v=${ASSET_VERSION}`
+}
+
+/**
+ * 资产压缩开关（方向二）。
+ * true：优先使用 public/compressed 下的 Draco 压缩产物；产物缺失时自动回退原件。
+ * false：一律使用原始 GLB（压缩管线出问题时一键切回）。
+ */
+export const COMPRESS_ASSETS = true
+
+/** 模型地址：按开关映射到压缩产物目录，加载失败由调用方回退原地址 */
+export function compressedModelUrl(path: string): string {
+  const p = path.replace(/^\//, '')
+  // 仅对 public/models 下的模型做目录映射；其余路径原样返回
+  if (COMPRESS_ASSETS && p.startsWith('models/')) {
+    const compressed = `compressed/${p}`
+    return `${assetUrl(compressed)}?v=${ASSET_VERSION}`
+  }
+  return modelUrl(path)
 }

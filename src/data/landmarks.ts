@@ -41,6 +41,8 @@ export interface LandmarkConfig {
   spotId?: string
   /** 独立实景子地图取景参数 */
   submap?: LandmarkSubmap
+  /** 讲解音频地址（缺失或加载失败时回退提示音） */
+  audio?: string
 }
 
 /**
@@ -206,6 +208,7 @@ export const LANDMARKS: LandmarkConfig[] = [
     badge: '翡翠湖',
     desc: '太行山中的高峡平湖，翡翠色湖面被赤壁丹崖环抱，游船、索道与天空之恋玻璃廊桥是核心玩法。',
     image: assetUrl(`${ASSET_DIRS.landmarkImages}/fenglinxia.jpg`),
+    audio: assetUrl(`${ASSET_DIRS.narration}/fenglinxia.wav`),
     submap: {
       lat: 35.3710,
       lon: 113.1480,
@@ -221,6 +224,7 @@ export const LANDMARKS: LandmarkConfig[] = [
     badge: '峡谷',
     desc: '峡长谷幽、潭泉溪瀑遍布，和云台山主景区形成山水互补，适合徒步与避暑。',
     image: assetUrl(`${ASSET_DIRS.landmarkImages}/qinglongxia.jpg`),
+    audio: assetUrl(`${ASSET_DIRS.narration}/qinglongxia.wav`),
     submap: {
       lat: 35.4110,
       lon: 113.2435,
@@ -254,6 +258,7 @@ export const LANDMARKS: LandmarkConfig[] = [
     badge: '4A · 太极发源地',
     desc: '太极拳发源地，陈氏太极拳祖祠、太极拳博物馆与拳师展演构成完整的太极文化现场。',
     image: assetUrl(`${ASSET_DIRS.landmarkImages}/chenjiagou.jpg`),
+    audio: assetUrl(`${ASSET_DIRS.narration}/chenjiagou.wav`),
     submap: {
       lat: 34.942098,
       lon: 113.151004,
@@ -269,6 +274,7 @@ export const LANDMARKS: LandmarkConfig[] = [
     badge: '4A · 黄河故宫',
     desc: '清代皇家治水建筑群，红墙黄瓦、铜皮铁身碑与治水史料集中，被称为“黄河故宫”。',
     image: assetUrl(`${ASSET_DIRS.landmarkImages}/jiayingguan.jpg`),
+    audio: assetUrl(`${ASSET_DIRS.narration}/jiayingguan.wav`),
     submap: {
       lat: 35.0390,
       lon: 113.5032,
@@ -300,6 +306,7 @@ export const LANDMARKS: LandmarkConfig[] = [
     badge: '4A',
     desc: '百年王封矿工业遗存，英式井架、坑口电厂与反帝大罢工陈列馆组成红色工业文旅地标。',
     image: assetUrl(`${ASSET_DIRS.landmarkImages}/xidajing.jpg`),
+    audio: assetUrl(`${ASSET_DIRS.narration}/xidajing.wav`),
     submap: {
       lat: 35.238210,
       lon: 113.164237,
