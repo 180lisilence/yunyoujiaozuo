@@ -31,6 +31,7 @@ export default defineConfig({
       input: {
         main: resolve(__dirname, 'index.html'),
         achievements: resolve(__dirname, 'achievements.html'),
+        spot: resolve(__dirname, 'spot.html'),
       },
       output: {
         manualChunks(id: string) {

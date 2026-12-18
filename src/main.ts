@@ -13,6 +13,8 @@ import { DEBUG } from './util/debug'
 import { audio } from './audio/audioManager'
 import { assetUrl, ASSET_DIRS } from './config/assets'
 import { APP_ID, APP_VERSION, EXPORT_FILES, STORAGE_KEYS } from './config/app'
+import { createQuizController } from './controller/quizController'
+import { initRotateHint } from './ui/rotateHint'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T
@@ -53,9 +55,8 @@ let fps = 0
 /** 左侧面板当前页签与地标分类筛选 */
 let panelTab: 'spots' | 'landmarks' = 'spots'
 let landmarkFilter = '全部'
-/** 信息卡底部按钮当前要进入的点位 */
-let infoActionTarget: SpotConfig | null = null
-let infoActionLabel = ''
+/** 信息卡底部按钮要跳转的独立 3D 查看页点位 id */
+let infoActionId: string | null = null
 
 const raycaster = new THREE.Raycaster()
 const pointer = new THREE.Vector2()
@@ -142,102 +143,12 @@ function saveQuizCorrect(set: Set<string>) {
   }
 }
 let quizCorrect = loadQuizCorrect()
-let quizIdx = 0
-let quizAnswered = false
 
-function renderQuiz() {
-  const body = $('quiz-body')
-  const prog = $('quiz-progress')
-  if (!body || !prog) return
-  prog.textContent = `第 ${Math.min(quizIdx + 1, QUIZ.length)} / ${QUIZ.length} 题 · 已答对 ${quizCorrect.size}`
-  const q = QUIZ[quizIdx]
-  quizAnswered = false
-  body.innerHTML = ''
-  const qEl = document.createElement('div')
-  qEl.className = 'quiz-q'
-  qEl.textContent = q.q
-  body.appendChild(qEl)
-  const opts = document.createElement('div')
-  opts.className = 'quiz-opts'
-  q.options.forEach((text, i) => {
-    const btn = document.createElement('button')
-    btn.textContent = text
-    btn.addEventListener('click', () => answerQuiz(i, opts))
-    opts.appendChild(btn)
-  })
-  body.appendChild(opts)
-}
-
-function answerQuiz(choice: number, opts: HTMLElement) {
-  if (quizAnswered) return
-  quizAnswered = true
-  const q = QUIZ[quizIdx]
-  const buttons = Array.from(opts.querySelectorAll('button'))
-  buttons.forEach((b, i) => {
-    b.disabled = true
-    if (i === q.answer) b.classList.add('correct')
-    else if (i === choice) b.classList.add('wrong')
-  })
-  if (choice === q.answer) {
-    if (!quizCorrect.has(q.id)) {
-      quizCorrect.add(q.id)
-      saveQuizCorrect(quizCorrect)
-    }
-  }
-  const note = document.createElement('div')
-  note.className = 'quiz-note'
-  note.textContent = (choice === q.answer ? '✅ 答对了。' : '💡 ') + q.note
-  $('quiz-body')?.appendChild(note)
-  // 下一题 / 结果
-  const next = document.createElement('button')
-  next.style.cssText = 'margin-top:12px;width:100%;background:#2b4a70;color:#e8eef7;border:none;border-radius:10px;padding:10px;cursor:pointer;'
-  next.textContent = quizIdx + 1 < QUIZ.length ? '下一题' : '查看结果'
-  next.addEventListener('click', () => {
-    if (quizIdx + 1 < QUIZ.length) {
-      quizIdx += 1
-      renderQuiz()
-    } else {
-      renderQuizResult()
-    }
-  })
-  $('quiz-body')?.appendChild(next)
-}
-
-function renderQuizResult() {
-  const body = $('quiz-body')
-  const prog = $('quiz-progress')
-  if (!body || !prog) return
-  prog.textContent = `共 ${QUIZ.length} 题 · 答对 ${quizCorrect.size}`
-  body.innerHTML = ''
-  const box = document.createElement('div')
-  box.className = 'quiz-result'
-  const big = document.createElement('div')
-  big.className = 'big'
-  big.textContent = quizCorrect.size === QUIZ.length ? '🏆 全部答对，走遍全域！' : `答对 ${quizCorrect.size} / ${QUIZ.length}`
-  const tip = document.createElement('p')
-  tip.style.cssText = 'opacity:.75;font-size:13px;'
-  tip.textContent = quizCorrect.size === QUIZ.length ? '知识问答已通关。' : '答错的题目可重新挑战，解析已附在题后。'
-  const again = document.createElement('button')
-  again.style.cssText = 'margin-top:12px;background:#2b4a70;color:#e8eef7;border:none;border-radius:10px;padding:10px 18px;cursor:pointer;'
-  again.textContent = '再答一轮'
-  again.addEventListener('click', () => {
-    quizIdx = 0
-    renderQuiz()
-  })
-  box.appendChild(big)
-  box.appendChild(tip)
-  box.appendChild(again)
-  body.appendChild(box)
-}
-
-function openQuiz() {
-  quizIdx = 0
-  renderQuiz()
-  $('quiz-panel')?.classList.remove('hidden')
-}
-function closeQuiz() {
-  $('quiz-panel')?.classList.add('hidden')
-}
+const quizController = createQuizController({
+  quiz: () => QUIZ,
+  quizCorrect,
+  onCorrect: () => saveQuizCorrect(quizCorrect),
+})
 
 /** 称号与奖章：按景点 + 地标综合完成度分档 */
 function rankTitle() {
@@ -294,57 +205,8 @@ function hideCaption() {
 }
 audio.onNarrationEnd(hideCaption)
 
-/* ---------- 竖屏横屏引导：仅触屏竖屏时显示遮罩 ---------- */
-function detectTouchDevice() {
-  return (
-    window.matchMedia('(pointer: coarse)').matches ||
-    (navigator.maxTouchPoints > 0 && 'ontouchstart' in window)
-  )
-}
-const portraitMq = window.matchMedia('(orientation: portrait)')
-
-/**
- * 竖屏判定：以实时视口宽高比为事实基准（最可靠，iOS/Android 均更新）；
- * 视口尚未就绪时才退回方向媒体查询。不与 mq.matches 做 OR，避免媒体查询
- * 滞后/陈旧状态把横屏误判成竖屏、遮罩撤不掉。
- */
-function isPortrait(): boolean {
-  const w = window.innerWidth
-  const h = window.innerHeight
-  if (w > 0 && h > 0) return h > w
-  return portraitMq.matches
-}
-
-function updateRotateHint() {
-  const hint = $('rotate-hint')
-  if (!hint) return
-  hint.classList.toggle('show', detectTouchDevice() && isPortrait())
-}
-
-let orientTimer = 0
-/** resize 防抖；旋转后视口重排滞后，延时多次刷新遮罩与画布尺寸兜底 */
-function scheduleRotateUpdate() {
-  updateRotateHint()
-  window.clearTimeout(orientTimer)
-  orientTimer = window.setTimeout(updateRotateHint, 120)
-}
-
-portraitMq.addEventListener('change', updateRotateHint)
-window.addEventListener('resize', scheduleRotateUpdate)
-window.addEventListener('orientationchange', () => {
-  updateRotateHint()
-  // 视口重排有延迟：100/300/600ms 三次刷新遮罩并重排渲染尺寸兜底
-  ;[100, 300, 600].forEach((ms) =>
-    window.setTimeout(() => {
-      updateRotateHint()
-      world?.resize()
-    }, ms),
-  )
-})
-if (screen.orientation && typeof screen.orientation.addEventListener === 'function') {
-  screen.orientation.addEventListener('change', scheduleRotateUpdate)
-}
-updateRotateHint()
+/* ---------- 竖屏横屏引导（抽离至 ui/rotateHint） ---------- */
+initRotateHint(() => world?.resize())
 
 /* ---------- 启动页 ---------- */
 async function boot() {
@@ -532,21 +394,13 @@ function renderSpotList() {
 /* ---------- 信息面板 ---------- */
 function showInfo(spot: SpotConfig) {
   $('info-title').textContent = spot.name
-  $('info-meta').textContent = `${spot.category} · ${spot.type === 'sandtable' ? '城市沙盘' : '已接入实景子地图'}`
+  $('info-meta').textContent = `${spot.category} · ${spot.type === 'sandtable' ? '城市沙盘' : '已接入实景 3D 查看'}`
   $('info-desc').textContent = spot.desc
   showCaption(spot.desc)
   audio.playNarration(spot.id, 'audio' in spot ? (spot as { audio?: string }).audio : undefined)
-  const img = $<HTMLImageElement>('info-img')
-  if (spot.image) {
-    img.src = spot.image
-    img.style.display = 'block'
-  } else {
-    img.style.display = 'none'
-  }
-  infoActionTarget = spot
-  infoActionLabel = spot.name
+  infoActionId = spot.id
   const action = $<HTMLButtonElement>('info-action')
-  action.textContent = spot.type === 'sandtable' ? '进入城市沙盘' : '进入实景子地图'
+  action.textContent = spot.type === 'sandtable' ? '查看城市沙盘' : '查看 3D 全景'
   action.classList.remove('hidden')
   $('info-panel').classList.remove('hidden')
   document.body.classList.add('info-open')
@@ -575,39 +429,14 @@ function showLandmarkInfo(landmark: LandmarkConfig) {
   const hasRealScene = Boolean(landmark.submap || landmark.spotId)
   $('info-meta').textContent =
     `${landmark.category}${landmark.badge ? ' · ' + landmark.badge : ''}` +
-    (hasRealScene ? ' · 实景子地图' : '')
+    (hasRealScene ? ' · 实景 3D 查看' : '')
   $('info-desc').textContent = landmark.desc
   showCaption(landmark.desc)
   audio.playNarration(landmark.id, landmark.audio)
-  const linked = landmark.spotId ? SPOTS.find((s) => s.id === landmark.spotId) : undefined
-  const ownSubmap: SpotConfig | undefined = landmark.submap
-    ? {
-        id: landmark.id,
-        name: landmark.name,
-        category: landmark.category,
-        type: 'spot',
-        desc: landmark.desc,
-        position: landmark.position,
-        checkable: false,
-        image: landmark.image,
-        audio: landmark.audio,
-        view: landmark.submap.view,
-      }
-    : undefined
-  const image = landmark.image ?? linked?.image
-  const img = $<HTMLImageElement>('info-img')
-  if (image) {
-    img.src = image
-    img.style.display = 'block'
-  } else {
-    img.style.display = 'none'
-  }
-  const target = ownSubmap ?? linked ?? null
-  infoActionTarget = target
-  infoActionLabel = landmark.name
+  infoActionId = landmark.id
   const action = $<HTMLButtonElement>('info-action')
-  if (target) {
-    action.textContent = '进入实景子地图'
+  if (hasRealScene) {
+    action.textContent = '查看 3D 全景'
     action.classList.remove('hidden')
   } else {
     action.classList.add('hidden')
@@ -684,10 +513,11 @@ $('info-close').addEventListener('click', () => {
   document.body.classList.remove('info-open')
 })
 $('info-action').addEventListener('click', () => {
-  if (!infoActionTarget) return
+  if (!infoActionId) return
   $('info-panel').classList.add('hidden')
   document.body.classList.remove('info-open')
-  enterSubMap(infoActionTarget, infoActionLabel)
+  // 跳转到独立整页 3D 查看（自由环绕 + 场景内展板）
+  location.href = `./spot.html?id=${encodeURIComponent(infoActionId)}`
 })
 
 /* ---------- 子地图：靠近地标进入 ---------- */
@@ -782,13 +612,14 @@ function checkNearSpot() {
   }
 }
 
-/** 玩家在景点附近主动按 E 才进入子地图并打卡 */
+/** 玩家在景点附近主动按 E：先打卡记录，再跳转独立 3D 查看页 */
 function tryEnterNearbySpot() {
   if (!nearbySpot || subSpot || !player) return
   const spot = nearbySpot
   if (enteredId === spot.id) return
-  enterSubMap(spot)
+  markChecked(spot)
   $<HTMLElement>('near-prompt').classList.add('hidden')
+  location.href = `./spot.html?id=${encodeURIComponent(spot.id)}`
 }
 
 $('submap-back').addEventListener('click', exitSubMap)
@@ -1254,8 +1085,8 @@ function importCheckins(file: File) {
   reader.readAsText(file)
 }
 
-$('btn-quiz').addEventListener('click', openQuiz)
-$('quiz-close').addEventListener('click', closeQuiz)
+$('btn-quiz').addEventListener('click', quizController.openQuiz)
+$('quiz-close').addEventListener('click', quizController.closeQuiz)
 $('btn-export-check').addEventListener('click', exportCheckins)
 $('btn-export-card').addEventListener('click', exportMemoryCard)
 $('btn-achievements').addEventListener('click', () => {

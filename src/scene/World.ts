@@ -4,6 +4,7 @@ import { TilesRenderer } from '3d-tiles-renderer/three'
 import { SPOTS, type SpotConfig } from '../data/spots'
 import { LANDMARKS, type LandmarkCategory, type LandmarkConfig } from '../data/landmarks'
 import { compressedModelUrl, modelUrl, assetUrl, ASSET_DIRS } from '../config/assets'
+import { createGltfLoader } from './modelLoader'
 import { detectProfile, type TierProfile } from '../config/deviceTier'
 import { grassTexture, roadTexture, wallTexture, waterTexture } from '../textures/TextureFactory'
 import { heightAt, slopeAt } from './terrain'
@@ -125,7 +126,7 @@ export class World {
   private subYawStart = 0
   private savedVisibility: [THREE.Object3D, boolean][] = []
   /** 地标 GLB 加载器与缓存（共享源场景，挂载时克隆） */
-  private landmarkLoader = new GLTFLoader()
+  private landmarkLoader: GLTFLoader = createGltfLoader()
   private landmarkCache = new Map<string, THREE.Group>()
   /** 微缩地标共享材质缓存（按颜色复用，避免 44 个地标各建一套） */
   private lmMatCache = new Map<string, THREE.MeshStandardMaterial>()
