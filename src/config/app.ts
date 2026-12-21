@@ -8,7 +8,7 @@
 export const APP_ID = 'yunyou-tianxia'
 
 /** 应用版本号（写入导出 JSON 的 version 字段；与 package.json version 对齐） */
-export const APP_VERSION = '1.1.0'
+export const APP_VERSION = '1.1.1'
 
 /** 本地存储 key（保留不可改，旧本地记录依赖这些键名） */
 export const STORAGE_KEYS = {

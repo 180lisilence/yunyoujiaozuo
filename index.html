@@ -107,7 +107,8 @@
       #info-panel { position: absolute; right: 16px; bottom: 24px; width: 280px; background: #142236ee; border-radius: 14px; padding: 18px; pointer-events: auto; }
       #info-panel h3 { margin-bottom: 8px; }
       #info-meta { font-size: 11px; opacity: .55; margin-bottom: 8px; letter-spacing: .2px; }
-      #info-action { margin-top: 10px; padding: 8px 12px; border: none; border-radius: 8px; background: #4ea1ff; color: #fff; font-size: 13px; cursor: pointer; }
+      #info-action, #info-preview { margin-top: 10px; padding: 8px 12px; border: none; border-radius: 8px; background: #4ea1ff; color: #fff; font-size: 13px; cursor: pointer; }
+      #info-preview { background: #2b4a70; margin-left: 8px; }
       #info-panel img#info-img { width: 100%; height: 120px; object-fit: cover; border-radius: 10px; margin-bottom: 10px; display: none; }
       #info-panel p { font-size: 13px; line-height: 1.7; opacity: .8; }
       #info-panel .close { position: absolute; top: 10px; right: 12px; cursor: pointer; opacity: .7; }
@@ -329,16 +330,15 @@
         <div class="final-notice-card">
           <div class="final-notice-kicker">版本更新</div>
           <h2 id="final-notice-title">更新公告</h2>
-          <p class="lead">云游天下 1.1.0</p>
-          <p>本轮在纯前端范围内优化性能与本地收藏体验，主要更新如下：</p>
+          <p class="lead">云游天下 1.1.1</p>
+          <p>本轮在纯前端范围内补充讲解兜底、镜头与导航体验，主要更新如下：</p>
           <ul class="notice-list">
-            <li>设备性能分级：按机型分高 / 中 / 低三档，自适应清晰度与阴影，低端机更流畅</li>
-            <li>树木实例化渲染：行道树共享几何实例绘制，降低同屏绘制开销</li>
-            <li>加载分包细化：三维瓦片引擎独立打包，首屏加载更轻</li>
-            <li>本地成就图鉴：记录地标浏览与景点打卡进度，页签显示完成度</li>
-            <li>足迹纪念卡：本地生成竖版 PNG 纪念卡，含打卡足迹与完成度</li>
-            <li>讲解音频释放：切换点位与退出子地图时停止旧讲解，避免残留</li>
-            <li>窄屏触屏回归：修复矮横屏下完成度进度行被隐藏的问题</li>
+            <li>讲解语音兜底：真人音频缺失时用浏览器朗读介绍文字，切换点位自动停掉旧朗读</li>
+            <li>镜头平滑推近：查看页从远处机位滑入模型，进入后可自由环绕</li>
+            <li>自动巡航：沿景点路线自动飞行，随时可退出回漫游</li>
+            <li>模型预览小窗：信息卡可打开可旋转、缩放的 3D 模型</li>
+            <li>地标按需显隐：走远隐藏精细模型降低绘制开销，走近自动恢复</li>
+            <li>数据校验加固：缺字段条目自动跳过并告警，图片加载失败不裂图</li>
           </ul>
           <p class="notice-note">打卡、图鉴与纪念卡均保存在本机浏览器，不联网、不设账号。</p>
           <button id="final-notice-ok" class="notice-btn">开始漫游</button>
@@ -382,6 +382,7 @@
             <button id="btn-export-check">导出打卡</button>
             <button id="btn-export-card">生成纪念卡</button>
             <button id="btn-achievements">成就墙</button>
+            <button id="btn-cruise">自动巡航</button>
             <button id="btn-import-check">导入打卡</button>
             <button id="btn-back">返回选角</button>
           </div>
@@ -414,6 +415,7 @@
           <h3 id="info-title"></h3>
           <p id="info-meta"></p>
           <p id="info-desc"></p>
+          <button id="info-preview" class="hidden">模型预览</button>
           <button id="info-action" class="hidden">查看 3D 全景</button>
         </div>
         <div id="narration-caption" class="hidden"></div>
@@ -461,11 +463,11 @@
         if (notice && ok) {
           // 首次访问显示更新公告，确认后写入 localStorage，后续不再打扰
           let seen = false;
-          try { seen = localStorage.getItem('yunyou-notice-1.1.0') === '1'; } catch {}
+          try { seen = localStorage.getItem('yunyou-notice-1.1.1') === '1'; } catch {}
           if (!seen) notice.classList.remove('hidden');
           ok.addEventListener('click', () => {
             notice.classList.add('hidden');
-            try { localStorage.setItem('yunyou-notice-1.1.0', '1'); } catch {}
+            try { localStorage.setItem('yunyou-notice-1.1.1', '1'); } catch {}
           });
         }
       })();

@@ -43,6 +43,8 @@ export interface LandmarkConfig {
   submap?: LandmarkSubmap
   /** 讲解音频地址（缺失或加载失败时回退提示音） */
   audio?: string
+  /** 全景图 / 全景瓦片地址（预留接入位；当前无素材，查看页先按 3D 模型/展板呈现） */
+  panorama?: string
 }
 
 /**

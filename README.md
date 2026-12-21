@@ -1,4 +1,4 @@
-# 云游天下（yunyou-tianxia）1.1.0
+# 云游天下（yunyou-tianxia）1.1.1
 
 基于 Three.js 的网页端纯静态三维文旅漫游 Demo：选择人物角色进入三维地图，自由行走、切换视角、查看景点与地标介绍、打卡收集、浏览图鉴、参与本地知识问答并生成足迹纪念卡。**无注册登录、无后端、无联机**，所有进度仅存浏览器本地。
 
@@ -18,7 +18,7 @@
 ```
 yunyou-jiaozuo-1.0/
 ├── index.html                  # 启动页 / 选角页 / 游戏 HUD / 菜单与字幕条
-├── package.json                # 包名 yunyou-tianxia，版本 1.1.0
+├── package.json                # 包名 yunyou-tianxia，版本 1.1.1
 ├── vite.config.ts              # base /yunyoujiaozuo/，manualChunks 分包
 ├── tsconfig.json
 ├── public/
@@ -126,7 +126,7 @@ npm run preview    # 预览生产产物
 
 ## 版本与基线
 
-- 当前版本：1.1.0（品牌升级为云游天下；性能分级 / 实例化 / 本地图鉴与纪念卡 / 成就称号 / 足迹时间线 / 字幕框架 / 本地问答）
+- 当前版本：1.1.1（讲解 TTS 兜底与防串段 / 镜头平滑推近 / 自动巡航 / 模型预览小窗 / 地标按需显隐 / 数据校验加固；1.1.0 含性能分级 / 实例化 / 本地图鉴与纪念卡 / 成就称号 / 足迹时间线 / 字幕框架 / 本地问答）
 - 代码基线：以当前 `main` 分支 HEAD 为准（见 `git log`）
 - 历史开发过程见 `docs/开发记录.md`；方向调研与未闭环项见 `docs/后期方向展望.md`；AI 协作脉络见 `docs/AI开发对话总结.md`
 

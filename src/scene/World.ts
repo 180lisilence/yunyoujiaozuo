@@ -6,6 +6,7 @@ import { LANDMARKS, type LandmarkCategory, type LandmarkConfig } from '../data/l
 import { compressedModelUrl, modelUrl, assetUrl, ASSET_DIRS } from '../config/assets'
 import { createGltfLoader } from './modelLoader'
 import { detectProfile, type TierProfile } from '../config/deviceTier'
+import { SCENE_SETTINGS } from '../config/sceneSettings'
 import { grassTexture, roadTexture, wallTexture, waterTexture } from '../textures/TextureFactory'
 import { heightAt, slopeAt } from './terrain'
 import type { Obstacle } from '../character/Player'
@@ -128,6 +129,8 @@ export class World {
   /** 地标 GLB 加载器与缓存（共享源场景，挂载时克隆） */
   private landmarkLoader: GLTFLoader = createGltfLoader()
   private landmarkCache = new Map<string, THREE.Group>()
+  /** 主地图地标 holder 注册表：按玩家距离控制 GLB 克隆显隐，降低远处绘制开销 */
+  private landmarkHolders: { holder: THREE.Group; x: number; z: number }[] = []
   /** 微缩地标共享材质缓存（按颜色复用，避免 44 个地标各建一套） */
   private lmMatCache = new Map<string, THREE.MeshStandardMaterial>()
   /** 当前设备档位配置（DPR / 抗锯齿 / 阴影） */
@@ -184,6 +187,10 @@ export class World {
     this.buildPedestrians()
   }
 
+  /**
+   * 灯光池：场景只固定三盏基础灯（环境光 / 半球光 / 平行光），切场景只改
+   * 强度、位置与色温，不新增 / 删除光源，避免反复重编译 shader 与灯光堆叠。
+   */
   private setupLights() {
     this.ambient = new THREE.AmbientLight(0xffffff, 0.7)
     this.scene.add(this.ambient)
@@ -794,6 +801,7 @@ export class World {
       holder.add(placeholder)
 
       this.mountLandmark(spot, holder, 0.7)
+      this.landmarkHolders.push({ holder, x, z })
     })
   }
 
@@ -1621,6 +1629,20 @@ export class World {
       triangles: info.render.triangles,
       geometries: info.memory.geometries,
       textures: info.memory.textures,
+    }
+  }
+
+  /**
+   * 按玩家距离控制主地图地标 GLB 克隆显隐：走远隐藏精细模型（占位标记保留），
+   * 走近恢复；几何仍在共享缓存，不做卸载，避免来回加载抖动。
+   */
+  updateLandmarkProximity(px: number, pz: number) {
+    const maxD2 = SCENE_SETTINGS.landmark.hideDistance * SCENE_SETTINGS.landmark.hideDistance
+    for (const { holder, x, z } of this.landmarkHolders) {
+      const near = (px - x) * (px - x) + (pz - z) * (pz - z) <= maxD2
+      holder.children.forEach((c) => {
+        if (c.userData.sharedAsset) c.visible = near
+      })
     }
   }
 

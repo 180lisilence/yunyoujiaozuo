@@ -17,6 +17,7 @@ import { loadData, type DataBundle } from './data/loader'
 import { assetUrl, ASSET_DIRS } from './config/assets'
 import { loadGltfWithFallback, normalizeToHeight } from './scene/modelLoader'
 import { audio } from './audio/audioManager'
+import { SCENE_SETTINGS } from './config/sceneSettings'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 
@@ -36,6 +37,8 @@ interface ResolvedTarget {
   desc: string
   image?: string
   audio?: string
+  /** 全景图 / 全景瓦片地址（预留接入位；当前无素材，按 3D 模型 / 展板呈现） */
+  panorama?: string
   view?: TargetView
   /** 模型 / 瓦片实际使用的资源 id（地标可回退到关联景点） */
   modelId: string
@@ -53,6 +56,7 @@ function resolveTarget(data: DataBundle, id: string): ResolvedTarget | null {
       desc: spot.desc,
       image: spot.image,
       audio: spot.audio,
+      panorama: spot.panorama,
       view: spot.view as TargetView | undefined,
       modelId: spot.id,
       tilesId: spot.id,
@@ -68,6 +72,7 @@ function resolveTarget(data: DataBundle, id: string): ResolvedTarget | null {
       desc: landmark.desc,
       image: landmark.image,
       audio: landmark.audio,
+      panorama: landmark.panorama,
       view: landmark.submap?.view as TargetView | undefined,
       modelId: landmark.id,
       // 自身无实景瓦片时，回退到关联景点的瓦片
@@ -164,7 +169,7 @@ async function main() {
   // ---------- 渲染器 / 场景 / 相机 ----------
   const app = $('app')
   const renderer = new THREE.WebGLRenderer({ antialias: true })
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, SCENE_SETTINGS.render.maxPixelRatio))
   renderer.setSize(app.clientWidth, app.clientHeight)
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
@@ -177,7 +182,12 @@ async function main() {
   const camera = new THREE.PerspectiveCamera(50, app.clientWidth / app.clientHeight, 0.1, 400)
   const initCam = target.view?.camera ?? [3, 7, 16]
   const initTarget = target.view?.target ?? [0, 2.4, 0]
-  camera.position.set(initCam[0], initCam[1], initCam[2])
+  const homePos = new THREE.Vector3(initCam[0], initCam[1], initCam[2])
+  const homeTarget = new THREE.Vector3(initTarget[0], initTarget[1], initTarget[2])
+  // 开场从远处抬高机位平滑推近到目标机位；推近期间禁用环绕，结束后交还用户
+  const homeDir = homePos.clone().sub(homeTarget)
+  const farPos = homeTarget.clone().add(homeDir.multiplyScalar(1.7)).setY(homePos.y * 1.5)
+  camera.position.copy(farPos)
 
   // 灯光
   scene.add(new THREE.AmbientLight(0xffffff, 0.7))
@@ -204,10 +214,11 @@ async function main() {
   const controls = new OrbitControls(camera, renderer.domElement)
   controls.enableDamping = true
   controls.dampingFactor = 0.08
-  controls.target.set(initTarget[0], initTarget[1], initTarget[2])
-  controls.minDistance = 4
-  controls.maxDistance = 60
+  controls.target.copy(homeTarget)
+  controls.minDistance = SCENE_SETTINGS.camera.minDistance
+  controls.maxDistance = SCENE_SETTINGS.camera.maxDistance
   controls.maxPolarAngle = Math.PI / 2.05
+  controls.enabled = false
   controls.update()
 
   // ---------- 模型 ----------
@@ -276,7 +287,7 @@ async function main() {
   // ---------- 讲解音频 ----------
   const playNarration = () => {
     audio.unlock()
-    audio.playNarration(target.id, target.audio)
+    audio.playNarration(target.id, target.audio, target.desc)
   }
   playNarration()
   $('btn-replay').addEventListener('click', playNarration)
@@ -295,13 +306,27 @@ async function main() {
   // ---------- 渲染循环 ----------
   const clock = new THREE.Clock()
   let raf = 0
+  // 开场推近：t 0→1，缓出曲线从远处滑入目标机位
+  const approachDuration = SCENE_SETTINGS.camera.approachDuration
+  let approachT = 0
+  let approaching = true
+  const easeOutCubic = (x: number) => 1 - Math.pow(1 - x, 3)
   const animate = () => {
     raf = requestAnimationFrame(animate)
     const dt = clock.getDelta()
+    if (approaching) {
+      approachT += dt / approachDuration
+      const k = easeOutCubic(Math.min(approachT, 1))
+      camera.position.lerpVectors(farPos, homePos, k)
+      if (approachT >= 1) {
+        approaching = false
+        controls.enabled = true
+        controls.update()
+      }
+    }
     tilesRenderer?.update()
     controls.update()
     renderer.render(scene, camera)
-    void dt
   }
   animate()
 

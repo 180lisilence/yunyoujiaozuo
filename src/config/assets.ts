@@ -45,3 +45,26 @@ export function compressedModelUrl(path: string): string {
   }
   return modelUrl(path)
 }
+
+/**
+ * 图片格式备选优先级。纯前端运行时无法转码，这里只按候选路径依次尝试；
+ * 压缩产物（长边 ≤2048、WebP/AVIF）由 tools 侧离线批量产出到同目录。
+ */
+export const IMAGE_FALLBACK_FORMATS = ['webp', 'avif'] as const
+
+/**
+ * 由相对原图路径生成备选格式候选（WebP → AVIF → 原图），供 <img> onerror 依次尝试。
+ * 输入须为 public 下的相对路径（不含 base 前缀）；无扩展名时直接返回原图。
+ */
+export function imageUrlCandidates(relPath: string): string[] {
+  const clean = relPath.replace(/^\//, '')
+  const dot = clean.lastIndexOf('.')
+  if (dot < 0) return [assetUrl(clean)]
+  const base = clean.slice(0, dot)
+  const ext = clean.slice(dot + 1).toLowerCase()
+  const candidates = IMAGE_FALLBACK_FORMATS
+    .filter((f) => f !== ext)
+    .map((f) => assetUrl(`${base}.${f}`))
+  candidates.push(assetUrl(clean))
+  return candidates
+}

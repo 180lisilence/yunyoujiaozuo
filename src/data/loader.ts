@@ -21,45 +21,71 @@ async function fetchJson<T>(file: string): Promise<T | null> {
   }
 }
 
-/** 规范化点位数据：补齐默认值、补资源前缀 */
-function normalizeSpot(raw: Record<string, unknown>): SpotConfig {
+/** 位置字段校验：非有限数回退原点，避免 NaN 进场景坐标 */
+function normalizePosition(raw: unknown): [number, number] {
+  const p = raw as [number, number] | undefined
+  if (!Array.isArray(p) || p.length < 2) return [0, 0]
+  const x = Number(p[0])
+  const z = Number(p[1])
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return [0, 0]
+  return [x, z]
+}
+
+/** 规范化点位数据：补齐默认值、补资源前缀；缺 id/name 视为坏条目返回 null */
+function normalizeSpot(raw: Record<string, unknown>): SpotConfig | null {
+  const id = String(raw.id ?? '').trim()
+  const name = String(raw.name ?? '').trim()
+  if (!id || !name) {
+    console.warn('[data] 跳过缺少 id/name 的点位条目', raw)
+    return null
+  }
   return {
-    id: String(raw.id ?? ''),
-    name: String(raw.name ?? ''),
+    id,
+    name,
     category: String(raw.category ?? ''),
     type: (raw.type === 'sandtable' ? 'sandtable' : 'spot') as SpotConfig['type'],
     desc: String(raw.desc ?? ''),
-    position: (raw.position as [number, number]) ?? [0, 0],
+    position: normalizePosition(raw.position),
     checkable: Boolean(raw.checkable),
     image: raw.image ? assetUrl(String(raw.image)) : undefined,
     audio: raw.audio ? assetUrl(String(raw.audio)) : undefined,
+    panorama: raw.panorama ? assetUrl(String(raw.panorama)) : undefined,
     view: raw.view as SpotConfig['view'],
   }
 }
 
-function normalizeLandmark(raw: Record<string, unknown>): LandmarkConfig {
+function normalizeLandmark(raw: Record<string, unknown>): LandmarkConfig | null {
+  const id = String(raw.id ?? '').trim()
+  const name = String(raw.name ?? '').trim()
+  if (!id || !name) {
+    console.warn('[data] 跳过缺少 id/name 的地标条目', raw)
+    return null
+  }
   return {
-    id: String(raw.id ?? ''),
-    name: String(raw.name ?? ''),
+    id,
+    name,
     category: String(raw.category ?? '') as LandmarkConfig['category'],
-    position: (raw.position as [number, number]) ?? [0, 0],
+    position: normalizePosition(raw.position),
     desc: String(raw.desc ?? ''),
     badge: raw.badge ? String(raw.badge) : undefined,
     image: raw.image ? assetUrl(String(raw.image)) : undefined,
     spotId: raw.spotId ? String(raw.spotId) : undefined,
     submap: raw.submap as LandmarkConfig['submap'],
     audio: raw.audio ? assetUrl(String(raw.audio)) : undefined,
+    panorama: raw.panorama ? assetUrl(String(raw.panorama)) : undefined,
   }
 }
 
-function normalizeQuiz(raw: Record<string, unknown>): QuizQuestion {
-  return {
-    id: String(raw.id ?? ''),
-    q: String(raw.q ?? ''),
-    options: Array.isArray(raw.options) ? raw.options.map(String) : [],
-    answer: Number(raw.answer ?? 0),
-    note: String(raw.note ?? ''),
+function normalizeQuiz(raw: Record<string, unknown>): QuizQuestion | null {
+  const id = String(raw.id ?? '').trim()
+  const q = String(raw.q ?? '').trim()
+  const options = Array.isArray(raw.options) ? raw.options.map(String) : []
+  const answer = Number(raw.answer ?? 0)
+  if (!id || !q || options.length < 2 || !Number.isFinite(answer) || answer < 0 || answer >= options.length) {
+    console.warn('[data] 跳过结构不完整的题目条目', raw)
+    return null
   }
+  return { id, q, options, answer, note: String(raw.note ?? '') }
 }
 
 export interface DataBundle {
@@ -83,9 +109,9 @@ export async function loadData(): Promise<DataBundle> {
 
   if (spotsJson && landmarksJson && quizJson) {
     return {
-      spots: spotsJson.map(normalizeSpot),
-      landmarks: landmarksJson.map(normalizeLandmark),
-      quiz: quizJson.map(normalizeQuiz),
+      spots: spotsJson.map(normalizeSpot).filter((s): s is SpotConfig => s !== null),
+      landmarks: landmarksJson.map(normalizeLandmark).filter((l): l is LandmarkConfig => l !== null),
+      quiz: quizJson.map(normalizeQuiz).filter((q): q is QuizQuestion => q !== null),
       fromJson: true,
     }
   }

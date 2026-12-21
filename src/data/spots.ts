@@ -17,6 +17,8 @@ export interface SpotConfig {
   image?: string
   /** 讲解音频（public/audio/narration 下相对路径，缺省回退提示音） */
   audio?: string
+  /** 全景图 / 全景瓦片地址（预留接入位；当前无素材，查看页先按 3D 模型/展板呈现） */
+  panorama?: string
   /** 子地图机位与独立模型落位（无瓦片场景可省略） */
   view?: LandmarkSubmapView
 }

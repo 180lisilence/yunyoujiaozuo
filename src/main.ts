@@ -13,8 +13,12 @@ import { DEBUG } from './util/debug'
 import { audio } from './audio/audioManager'
 import { assetUrl, ASSET_DIRS } from './config/assets'
 import { APP_ID, APP_VERSION, EXPORT_FILES, STORAGE_KEYS } from './config/app'
+import { SCENE_SETTINGS } from './config/sceneSettings'
 import { createQuizController } from './controller/quizController'
+import { CruiseController } from './controller/cruiseController'
 import { initRotateHint } from './ui/rotateHint'
+import { bindImageWithFallback } from './ui/imageFallback'
+import { openModelPreview } from './ui/modelPreview'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T
@@ -26,6 +30,8 @@ const TRAIL_KEY = STORAGE_KEYS.trailTimestamps
 
 let world: World | null = null
 let player: Player | null = null
+/** 自动巡航路线控制器（沿点位曲线飞行） */
+let cruise: CruiseController | null = null
 /** 2D 导览小地图（方向六） */
 let minimap: Minimap | null = null
 /** 场景内指向小地图所选点位的指引箭头 */
@@ -44,8 +50,8 @@ let subSpot: SpotConfig | null = null
 let enteredId: string | null = null
 /** 当前处于触发半径内、等待玩家主动按键进入的点位（null 表示不在任何点位附近） */
 let nearbySpot: SpotConfig | null = null
-/** 靠近触发半径（米） */
-const TRIGGER_RADIUS = 7
+/** 靠近触发半径（米），取配置收口值；沙盘体量大在 checkNearSpot 内单独放宽 */
+const TRIGGER_RADIUS = SCENE_SETTINGS.triggerRadius
 
 /** 近 30 帧平均 FPS（性能预算观测，仅调试面板可见） */
 let fpsFrames = 0
@@ -57,6 +63,9 @@ let panelTab: 'spots' | 'landmarks' = 'spots'
 let landmarkFilter = '全部'
 /** 信息卡底部按钮要跳转的独立 3D 查看页点位 id */
 let infoActionId: string | null = null
+/** 当前信息卡对应的模型预览目标（id / 名称） */
+let previewId = ''
+let previewName = ''
 
 const raycaster = new THREE.Raycaster()
 const pointer = new THREE.Vector2()
@@ -340,6 +349,14 @@ function enterGame() {
   overview.minDistance = 15
   overview.maxDistance = 160
 
+  // 自动巡航：沿景点点位连成的闭合曲线飞行，相机抬高俯瞰
+  const cruisePoints = SPOTS.map((s) => {
+    const [x, z] = s.position
+    return new THREE.Vector3(x, world!.getHeightAt(x, z) + 16, z)
+  })
+  cruise = new CruiseController(cruisePoints, world.camera)
+  btnCruise.textContent = '自动巡航'
+
   renderSpotList()
   renderLandmarkList()
   setPanelTab(panelTab)
@@ -397,11 +414,14 @@ function showInfo(spot: SpotConfig) {
   $('info-meta').textContent = `${spot.category} · ${spot.type === 'sandtable' ? '城市沙盘' : '已接入实景 3D 查看'}`
   $('info-desc').textContent = spot.desc
   showCaption(spot.desc)
-  audio.playNarration(spot.id, 'audio' in spot ? (spot as { audio?: string }).audio : undefined)
+  audio.playNarration(spot.id, 'audio' in spot ? (spot as { audio?: string }).audio : undefined, spot.desc)
   infoActionId = spot.id
+  previewId = spot.id
+  previewName = spot.name
   const action = $<HTMLButtonElement>('info-action')
   action.textContent = spot.type === 'sandtable' ? '查看城市沙盘' : '查看 3D 全景'
   action.classList.remove('hidden')
+  $('info-preview').classList.remove('hidden')
   $('info-panel').classList.remove('hidden')
   document.body.classList.add('info-open')
   if (spot.checkable && !checked.has(spot.id)) {
@@ -432,8 +452,10 @@ function showLandmarkInfo(landmark: LandmarkConfig) {
     (hasRealScene ? ' · 实景 3D 查看' : '')
   $('info-desc').textContent = landmark.desc
   showCaption(landmark.desc)
-  audio.playNarration(landmark.id, landmark.audio)
+  audio.playNarration(landmark.id, landmark.audio, landmark.desc)
   infoActionId = landmark.id
+  previewId = landmark.id
+  previewName = landmark.name
   const action = $<HTMLButtonElement>('info-action')
   if (hasRealScene) {
     action.textContent = '查看 3D 全景'
@@ -441,6 +463,7 @@ function showLandmarkInfo(landmark: LandmarkConfig) {
   } else {
     action.classList.add('hidden')
   }
+  $('info-preview').classList.remove('hidden')
   $('info-panel').classList.remove('hidden')
   document.body.classList.add('info-open')
   // 记入本地地标浏览图鉴（不联网、不设账号）
@@ -512,6 +535,9 @@ $('info-close').addEventListener('click', () => {
   $('info-panel').classList.add('hidden')
   document.body.classList.remove('info-open')
 })
+$('info-preview').addEventListener('click', () => {
+  if (previewId) openModelPreview(previewId, previewName)
+})
 $('info-action').addEventListener('click', () => {
   if (!infoActionId) return
   $('info-panel').classList.add('hidden')
@@ -541,13 +567,13 @@ function enterSubMap(spot: SpotConfig, displayName = spot.name) {
   player?.setInputEnabled(false)
   audio.pauseBgm()
   showCaption(spot.desc)
-  audio.playNarration(spot.id, 'audio' in spot ? (spot as { audio?: string }).audio : undefined)
+  audio.playNarration(spot.id, 'audio' in spot ? (spot as { audio?: string }).audio : undefined, spot.desc)
   $('submap-title').textContent = displayName
   $('submap-desc').textContent = spot.desc
   const img = $<HTMLImageElement>('submap-img')
   if (spot.image) {
-    img.src = spot.image
     img.style.display = 'block'
+    bindImageWithFallback(img, [spot.image])
   } else {
     img.style.display = 'none'
   }
@@ -593,7 +619,7 @@ function checkNearSpot() {
     const dx = px - x
     const dz = pz - z
     // 沙盘体量大、碰撞外沿远，触发半径单独放宽
-    const radius = spot.type === 'sandtable' ? 18 : TRIGGER_RADIUS
+    const radius = spot.type === 'sandtable' ? SCENE_SETTINGS.sandtableRadius : TRIGGER_RADIUS
     if (dx * dx + dz * dz < radius * radius) {
       found = spot
       break
@@ -1086,6 +1112,25 @@ function importCheckins(file: File) {
 }
 
 $('btn-quiz').addEventListener('click', quizController.openQuiz)
+
+/* ---------- 自动巡航：沿点位曲线飞行，可随时退出回漫游 ---------- */
+const btnCruise = $<HTMLButtonElement>('btn-cruise')
+function toggleCruise() {
+  if (!cruise || !world) return
+  if (cruise.active) {
+    cruise.stop()
+    setMode('roam')
+    player?.setOverviewHidden(false)
+    btnCruise.textContent = '自动巡航'
+  } else {
+    cruise.start()
+    setMode('overview')
+    if (overview) overview.enabled = false
+    player?.setOverviewHidden(true)
+    btnCruise.textContent = '退出巡航'
+  }
+}
+btnCruise.addEventListener('click', toggleCruise)
 $('quiz-close').addEventListener('click', quizController.closeQuiz)
 $('btn-export-check').addEventListener('click', exportCheckins)
 $('btn-export-card').addEventListener('click', exportMemoryCard)
@@ -1107,6 +1152,8 @@ $('btn-back').addEventListener('click', () => {
   document.body.style.cursor = ''
   // 若处于子地图，先释放瓦片渲染器并恢复主场景可见性，避免瓦片 GPU 资源泄漏
   if (subSpot) world?.hideSubMap()
+  cruise?.stop()
+  cruise = null
   audio.resumeBgm()
   audio.stopNarration()
   subSpot = null
@@ -1132,11 +1179,15 @@ function loop() {
   const dt = Math.min(frameClock.getDelta(), 0.05)
   if (!world) return
 
-  if (subSpot) {
+  if (cruise?.active) {
+    // 自动巡航：控制器接管相机，暂停玩家控制与手动环绕
+    cruise.update(dt)
+  } else if (subSpot) {
     // 子地图覆盖层打开：主场景背景继续渲染，暂停玩家控制
   } else if (mode === 'roam' && player) {
     player.update(dt, world.camera, world.bound, world.getObstacles(), world.getOccluders())
     checkNearSpot()
+    world.updateLandmarkProximity(player.group.position.x, player.group.position.z)
   } else if (overview) {
     overview.update()
   }
